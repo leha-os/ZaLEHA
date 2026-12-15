@@ -1,0 +1,18 @@
+{
+  "name": "zaleha-desktop",
+  "version": "1.0.0",
+  "description": "ZaLEHA Desktop — nhắn tin Zalo trên máy tính qua điện thoại ZaLEHA (by Le Ha)",
+  "main": "app/main.js",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "test": "node test/protocol.test.js && node test/renderer.test.js",
+    "mock": "node test/mock-server.js",
+    "build:exe": "node tools/build-exe.js"
+  },
+  "devDependencies": {
+    "@electron/get": "^2.0.3",
+    "jsdom": "^31.3.0",
+    "resedit": "^3.1.1"
+  }
+}

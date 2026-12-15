@@ -1,0 +1,54 @@
+[package]
+name = "zaleha_core"
+version = "0.1.0"
+edition = "2021"
+description = "ZaLEHA core: all business logic for the multi-account chat client"
+
+[lib]
+name = "zaleha_core"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+jni = { version = "0.21", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["arbitrary_precision"] }
+rusqlite = { version = "0.32", features = ["bundled-sqlcipher-vendored-openssl"] }
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "stream", "cookies", "gzip", "deflate", "multipart"] }
+reqwest_cookie_store = "0.8"
+cookie_store = { version = "0.21", features = ["serde_json"] }
+tokio-tungstenite = { version = "0.24", default-features = false, features = ["connect", "rustls-tls-webpki-roots"] }
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+async-trait = "0.1"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
+aes-gcm = "0.10"
+rand = "0.8"
+sha2 = "0.10"
+pbkdf2 = "0.12"
+hex = "0.4"
+qrcode = { version = "0.14", default-features = false }
+parking_lot = "0.12"
+once_cell = "1"
+unicode-normalization = "0.1"
+anyhow = "1"
+aes = "0.8"
+cbc = { version = "0.1", features = ["alloc"] }
+md-5 = "0.10"
+flate2 = "1"
+base64 = "0.22"
+urlencoding = "2"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+calamine = { version = "0.30", default-features = false, features = ["dates"] }
+wasmi = "0.40"
+ruzstd = "0.7"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+rhai = { version = "1", default-features = false, features = ["std", "sync", "no_custom_syntax", "no_module"] }
+rqrr = { version = "0.8", default-features = false }
+rust_xlsxwriter = { version = "0.80", default-features = false }
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "unwind"
+strip = true

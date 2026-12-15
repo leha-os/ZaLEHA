@@ -1,0 +1,10 @@
+core/target/
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/keystore/
+android/keystore.properties
+core/examples/*.png
+android/.kotlin/
+desktop/node_modules/
