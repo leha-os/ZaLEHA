@@ -68,15 +68,15 @@ internal fun CrmRefresh(acc: String, key: Any? = null, load: suspend () -> Unit)
 
 // ---------------------------------------------------------------- hub
 
-private val CRM_TABS = listOf("Khách hàng", "Sinh nhật", "Trực nick", "Lịch gửi", "Mẫu tin", "Nhật ký")
+private val CRM_TABS = listOf("Khách hàng", "Sinh nhật", "Lịch cá nhân", "Trực nick", "Lịch gửi", "Mẫu tin", "Nhật ký")
 
 @Composable
 fun CrmScreen(vm: AppVM, acc: String, initialTab: String? = null) {
     var tab by rememberSaveable(initialTab) {
-        mutableIntStateOf(when (initialTab) { "birthday" -> 1; "relay" -> 2; "jobs" -> 3; "templates" -> 4; "log" -> 5; else -> 0 })
+        mutableIntStateOf(when (initialTab) { "birthday" -> 1; "calendar" -> 2; "relay" -> 3; "jobs" -> 4; "templates" -> 5; "log" -> 6; else -> 0 })
     }
     Column(Modifier.fillMaxSize()) {
-        SimpleTopBar("CRM & gửi tự động", { vm.pop() })
+        SimpleTopBar("Công cụ", { vm.pop() })
         ScrollableTabRow(selectedTabIndex = tab, edgePadding = 12.dp, containerColor = Color.Transparent) {
             CRM_TABS.forEachIndexed { i, t -> Tab(tab == i, { tab = i }, text = { Text(t) }) }
         }
@@ -84,9 +84,10 @@ fun CrmScreen(vm: AppVM, acc: String, initialTab: String? = null) {
             when (tab) {
                 0 -> CustomersTab(vm, acc)
                 1 -> BirthdaysTab(vm, acc)
-                2 -> RelayTab(vm, acc)
-                3 -> JobsTab(vm, acc)
-                4 -> TemplatesTab(vm, acc)
+                2 -> CalendarTab(vm, acc)
+                3 -> RelayTab(vm, acc)
+                4 -> JobsTab(vm, acc)
+                5 -> TemplatesTab(vm, acc)
                 else -> LogTab(vm, acc)
             }
         }
@@ -139,7 +140,7 @@ private fun JobsTab(vm: AppVM, acc: String) {
         )
     }
     menuFor?.let { j ->
-        ModalBottomSheet(onDismissRequest = { menuFor = null }) {
+        ModalBottomSheet(onDismissRequest = { menuFor = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
             Text(j.optString("name"), fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 20.dp))
             SettingRow(Icons.Outlined.Send, "Gửi ngay bây giờ", "Theo danh sách người nhận của lịch", onClick = {
                 menuFor = null
@@ -564,7 +565,7 @@ private fun FlowRowCompat(content: @Composable () -> Unit) {
 internal fun TemplatePickerSheet(acc: String, onDismiss: () -> Unit, onPick: (JSONObject) -> Unit) {
     var list by remember { mutableStateOf<List<JSONObject>?>(null) }
     LaunchedEffect(acc) { list = runCatching { Core.arr("crm.templates", jo("acc" to acc)).map { it } }.getOrDefault(emptyList()) }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Text("Chọn mẫu tin", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 20.dp))
         val l = list
         if (l != null && l.isEmpty()) Text("Chưa có mẫu. Tạo ở tab Mẫu tin.", Modifier.padding(20.dp))
@@ -592,7 +593,7 @@ private fun RecipientPickerSheet(acc: String, contacts: MutableMap<String, Strin
         groups = runCatching { Core.arr("conv.list", jo("acc" to acc)).map { it } }.getOrDefault(emptyList())
             .filter { it.optInt("kind") == 1 && (qq.isEmpty() || it.optString("title").lowercase().contains(qq)) }
     }
-    ModalBottomSheet(onDismissRequest = onDone) {
+    ModalBottomSheet(onDismissRequest = onDone, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Chọn người nhận", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
             TextButton(onClick = onDone) { Text("Xong (${contacts.size + convs.size})") }

@@ -103,6 +103,14 @@ class RichEditorState {
         spans = emptyList()
     }
 
+    fun load(t: String, fmt: org.json.JSONArray?) {
+        value = TextFieldValue(t, TextRange(t.length))
+        spans = if (fmt == null) emptyList() else List(fmt.length()) { i ->
+            val o = fmt.getJSONObject(i)
+            Span(o.optInt("s"), o.optInt("e"), o.optString("t"), if (o.isNull("v")) null else o.optString("v").ifEmpty { null })
+        }
+    }
+
     fun onValueChange(nv: TextFieldValue) {
         val old = value.text
         val new = nv.text

@@ -663,6 +663,30 @@ pub fn call(method: &str, a: &Value) -> Result<Value> {
             Ok(json!(l))
         }
         "msg.react" => c.session(s(a, "acc")?)?.react(s(a, "msg")?, so(a, "emoji")).map(|_| Value::Null),
+        "msg.react_bulk" => {
+            // Bulk reactions: expand icon x count and send each from this account.
+            let src = c.session(s(a, "acc")?)?;
+            let msg = s(a, "msg")?;
+            let sid = src.db.server_id(msg).unwrap_or_else(|| msg.to_string());
+            let conv_id = src.db.conv_of(msg).unwrap_or_default();
+            let meta = src.db.message_meta(msg);
+            let mut seq: Vec<String> = Vec::new();
+            if let Some(items) = a["items"].as_array() {
+                for it in items {
+                    let e = it["emoji"].as_str().unwrap_or("");
+                    let n = it["count"].as_i64().unwrap_or(0).clamp(0, 999);
+                    for _ in 0..n { if !e.is_empty() { seq.push(e.to_string()); } }
+                }
+            }
+            if seq.is_empty() { return Err(anyhow!("Chưa chọn cảm xúc/số lượng")); }
+            // One account can react many times on Zalo: send each one.
+            for e in &seq {
+                let _ = src.react_raw(&sid, &conv_id, &meta, e);
+                src.db.react_pending(msg, e);
+            }
+            src.emit_msg_updated(msg);
+            Ok(json!({"requested": seq.len(), "sent": seq.len()}))
+        }
         "msg.recall" => c.session(s(a, "acc")?)?.recall(s(a, "msg")?).map(|_| Value::Null),
         "msg.delete" => {
             let sess = c.session(s(a, "acc")?)?;
@@ -1006,6 +1030,29 @@ pub fn call(method: &str, a: &Value) -> Result<Value> {
             crate::crm::birthday::tick(&sess, crate::util::now_ms());
             Ok(json!(crate::crm::birthday::batches(&sess)?))
         }
+        "crm.bday_manual" => Ok(json!(crate::crm::birthday::manual_list(&*c.session(s(a, "acc")?)?)?)),
+        "crm.bday_manual_save" => Ok(crate::crm::birthday::manual_save_many(&*c.session(s(a, "acc")?)?, a)?),
+        "crm.bday_manual_delete" => { crate::crm::birthday::manual_delete(&*c.session(s(a, "acc")?)?, s(a, "id")?)?; Ok(Value::Null) }
+        "crm.cal_list" => Ok(crate::crm::calendar::list(&*c.session(s(a, "acc")?)?)?),
+        "crm.cal_save" => Ok(crate::crm::calendar::save(&*c.session(s(a, "acc")?)?, a)?),
+        "crm.cal_save_many" => Ok(crate::crm::calendar::save_many(&*c.session(s(a, "acc")?)?, a)?),
+        "crm.cal_send_now" => { crate::crm::calendar::send_now(&c.session(s(a, "acc")?)?, s(a, "id")?)?; Ok(Value::Null) }
+        "crm.cal_delete" => { crate::crm::calendar::delete(&*c.session(s(a, "acc")?)?, s(a, "id")?)?; Ok(Value::Null) }
+        "crm.bday_manual_import" => {
+            let sess = c.session(s(a, "acc")?)?;
+            let path = s(a, "path")?.to_string();
+            let bytes = std::fs::read(&path).map_err(|_| anyhow!("Không đọc được file"))?;
+            let _ = std::fs::remove_file(&path);
+            Ok(crate::crm::birthday::manual_import_file(&sess, &bytes, &so(a, "name").unwrap_or_default(), &so(a, "groupConv").unwrap_or_default())?)
+        }
+        "crm.cal_import" => {
+            let sess = c.session(s(a, "acc")?)?;
+            let path = s(a, "path")?.to_string();
+            let bytes = std::fs::read(&path).map_err(|_| anyhow!("Không đọc được file"))?;
+            let _ = std::fs::remove_file(&path);
+            Ok(crate::crm::calendar::import_file(&sess, &bytes, &so(a, "name").unwrap_or_default(), a)?)
+        }
+        "crm.bday_upcoming" => Ok(crate::crm::birthday::upcoming(&*c.session(s(a, "acc")?)?, i(a, "days", 90))?),
         "crm.bday_approve" => {
             let sess = c.session(s(a, "acc")?)?;
             let inc = a.get("include").map(|_| strs(a, "include"));

@@ -102,11 +102,11 @@ private fun TimeField(label: String, value: String, modifier: Modifier, onChange
 
 /** Pick a conversation (groups first) as relay/report destination. */
 @Composable
-private fun ConvPickerSheet(acc: String, title: String, onDismiss: () -> Unit, onPick: (String, String) -> Unit) {
+internal fun ConvPickerSheet(acc: String, title: String, onDismiss: () -> Unit, onPick: (String, String) -> Unit) {
     var q by remember { mutableStateOf("") }
     var all by remember { mutableStateOf<List<JSONObject>?>(null) }
     LaunchedEffect(acc) { all = runCatching { Core.arr("conv.list", jo("acc" to acc, "limit" to 500)).map { it } }.getOrDefault(emptyList()) }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Text(title, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 20.dp))
         OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), singleLine = true,
             placeholder = { Text("Tìm nhóm") }, leadingIcon = { Icon(Icons.Outlined.Search, null) })
@@ -352,7 +352,7 @@ private fun PersonSheet(vm: AppVM, acc: String, c: JSONObject, onDone: () -> Uni
     var error by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
     var confirmDel by remember { mutableStateOf(false) }
-    ModalBottomSheet(onDismissRequest = onDone) {
+    ModalBottomSheet(onDismissRequest = onDone, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.padding(horizontal = 16.dp).verticalScroll(rememberScrollState())) {
             Text(if (isNew) "Thêm khách hàng" else c.optString("name"), fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -487,6 +487,7 @@ internal fun BirthdaysTab(vm: AppVM, acc: String) {
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
         item { cfg?.let { BirthdayConfigCard(vm, acc, it, templates) { n -> cfg = n } } }
+        item { ManualBdayCard(vm, acc, cfg?.optString("groupConv").orEmpty()) }
         items(batches, key = { "b" + it.optString("day") }) { b -> BatchCard(vm, acc, b) { scope.launch { load() } } }
         item { SectionTitle("Sinh nhật 30 ngày tới") }
         val l = upcoming
@@ -530,6 +531,44 @@ private fun BirthdayConfigCard(vm: AppVM, acc: String, cfg: JSONObject, template
     var time by remember(cfg) { mutableStateOf(cfg.optString("time", "08:00")) }
     var lead by remember(cfg) { mutableStateOf(cfg.optInt("leadHours", 24).toString()) }
     var mode by remember(cfg) { mutableStateOf(cfg.optString("mode", "approve")) }
+    var groupConv by remember(cfg) { mutableStateOf(cfg.optString("groupConv")) }
+    var groupTitle by remember(cfg) { mutableStateOf(cfg.optString("groupTitle")) }
+    var reportConv by remember(cfg) { mutableStateOf(cfg.optString("reportConv")) }
+    var reportTitle by remember(cfg) { mutableStateOf(cfg.optString("reportTitle")) }
+    val bdayEd = remember(cfg) { com.leha.zaleha.ui.components.RichEditorState().apply { load(cfg.optString("groupText"), cfg.optJSONArray("groupFmt")) } }
+    var groupImages by remember(cfg) { mutableStateOf<List<JSONObject>>(cfg.optJSONArray("groupImages")?.let { a -> List(a.length()) { a.getJSONObject(it) } } ?: emptyList()) }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val pickBdayImages = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetMultipleContents()) { uris ->
+        scope.launch {
+            val added = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                uris.mapNotNull { uri ->
+                    runCatching {
+                        var name = "anh.jpg"
+                        ctx.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) name = c.getString(0) ?: name }
+                        val dir = java.io.File(ctx.filesDir, "bday_images").apply { mkdirs() }
+                        val f = java.io.File(dir, System.nanoTime().toString() + "_" + name.replace(Regex("[^\\w.\\-]"), "_"))
+                        ctx.contentResolver.openInputStream(uri)?.use { i -> f.outputStream().use { o -> i.copyTo(o) } }
+                        jo("path" to f.absolutePath, "name" to name)
+                    }.getOrNull()
+                }
+            }
+            groupImages = groupImages + added
+        }
+    }
+    var reportText by remember(cfg) { mutableStateOf(cfg.optString("reportText")) }
+    var remindConv by remember(cfg) { mutableStateOf(cfg.optString("remindConv")) }
+    var remindTitle by remember(cfg) { mutableStateOf(cfg.optString("remindTitle")) }
+    var remindOffsets by remember(cfg) { mutableStateOf(cfg.optString("remindOffsets").ifEmpty { "1d" }) }
+    var remindText by remember(cfg) { mutableStateOf(cfg.optString("remindText")) }
+    var upcoming by remember { mutableStateOf<List<JSONObject>?>(null) }
+    var sendPrivate by remember(cfg) { mutableStateOf(cfg.optBoolean("sendPrivate", true)) }
+    var pickGroup by remember { mutableStateOf(0) } // 1 = nhóm chúc, 2 = nhóm báo cáo
+    var groups by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var friends by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    LaunchedEffect(acc) {
+        groups = runCatching { Core.arr("conv.list", jo("acc" to acc, "filter" to "groups", "limit" to 1000)).map { it } }.getOrDefault(emptyList())
+        friends = runCatching { Core.arr("conv.list", jo("acc" to acc, "filter" to "direct", "limit" to 1000)).map { it } }.getOrDefault(emptyList())
+    }
     var pick by remember { mutableStateOf(false) }
     var open by rememberSaveable { mutableStateOf(!cfg.optBoolean("enabled")) }
     CardBox {
@@ -565,19 +604,122 @@ private fun BirthdayConfigCard(vm: AppVM, acc: String, cfg: JSONObject, template
                     FilterChip(mode == k, { mode = k }, { Text(l) }, Modifier.padding(end = 6.dp))
                 }
             }
+            OutlinedButton(onClick = { pickGroup = 1 }, Modifier.fillMaxWidth()) {
+                Icon(Icons.Outlined.Groups, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
+                Text(if (groupConv.isBlank()) "Đăng chúc vào nhóm: chưa chọn (gửi riêng từng người)" else "Đăng chúc vào nhóm: $groupTitle — kèm tag tên", maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            OutlinedButton(onClick = { pickGroup = 2 }, Modifier.fillMaxWidth()) {
+                Icon(Icons.Outlined.Campaign, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
+                Text(if (reportConv.isBlank()) "Báo cáo sau khi gửi: chưa chọn nhóm" else "Báo cáo sau khi gửi vào: $reportTitle", maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Text("Câu chúc đăng vào nhóm — soạn luôn tại đây, bôi đen chữ rồi chọn màu/đậm/nghiêng như ô soạn tin nhắn:", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            com.leha.zaleha.ui.components.RichFormatBar(bdayEd)
+            OutlinedTextField(bdayEd.value, bdayEd::onValueChange, Modifier.fillMaxWidth().heightIn(min = 100.dp), minLines = 3,
+                placeholder = { Text("🎂 Chúc mừng sinh nhật {tag}! Chúc {ten} tuổi mới thật nhiều sức khoẻ và niềm vui 🎉") },
+                visualTransformation = com.leha.zaleha.ui.components.RichEditorTransformation(bdayEd.spans, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.primary))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedButton(onClick = { pickBdayImages.launch("image/*") }) {
+                    Icon(Icons.Outlined.Image, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
+                    Text(if (groupImages.isEmpty()) "Thêm ảnh chúc (1 hoặc nhiều)" else "Thêm ảnh (${groupImages.size} ảnh)")
+                }
+                if (groupImages.isNotEmpty()) TextButton(onClick = { groupImages = emptyList() }) { Text("Bỏ hết ảnh") }
+            }
+            groupImages.forEach { im ->
+                Text("🖼 ${im.optString("name")}", style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Text("Biến: {tag} = tên được tag, {ten}, {ten_day_du}, {tuoi}, {ngay}. Không ghi {tag} thì tên tag tự đứng đầu câu.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            OutlinedTextField(reportText, { reportText = it }, Modifier.fillMaxWidth(), minLines = 2,
+                label = { Text("Câu báo cáo vào nhóm chỉ định (để trống = mẫu sẵn)") },
+                placeholder = { Text("🎂 Báo cáo sinh nhật {ngay}: đã chúc {danh_sach}. Chưa gửi: {chua_gui}") })
+            Text("Biến: {ngay}, {gio}, {danh_sach}, {chua_gui}, {so_luong}.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Gửi thêm tin riêng cho người sinh nhật", fontWeight = FontWeight.SemiBold)
+                    Text("Cùng ảnh + câu chúc đã soạn ở trên. Tắt thì chỉ đăng nhóm.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(sendPrivate, { sendPrivate = it })
+            }
+            OutlinedButton(onClick = { pickGroup = 3 }, Modifier.fillMaxWidth()) {
+                Text("🔔 Nhắc sinh nhật vào: " + remindTitle.ifEmpty { "chưa chọn (nhóm hoặc người)" }, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("7d,3d,1d" to "7-3-1 ngày", "1d" to "Trước 1 ngày", "1d,3h" to "1 ngày + 3 giờ", "12h,1h" to "12h + 1h").forEach { (v, l) ->
+                    FilterChip(remindOffsets == v, { remindOffsets = v }, { Text(l) })
+                }
+            }
+            OutlinedTextField(remindOffsets, { remindOffsets = it }, Modifier.fillMaxWidth(), singleLine = true,
+                label = { Text("Mốc nhắc tuỳ chỉnh (d=ngày, h=giờ, m=phút — lặp nhiều mốc)") },
+                placeholder = { Text("VD: 7d,3d,1d,12h,3h") })
+            OutlinedTextField(remindText, { remindText = it }, Modifier.fillMaxWidth(), minLines = 2,
+                label = { Text("Câu nhắc (để trống = mẫu sẵn)") },
+                placeholder = { Text("🔔 {con_lai} nữa sinh nhật {danh_sach} ({ngay}) nhé!") })
+            Text("Biến câu nhắc: {danh_sach}, {ngay}, {con_lai}, {so_luong}, {gio}. Mỗi mốc nhắc 1 lần cho mỗi ngày sinh nhật.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            OutlinedButton(onClick = {
+                scope.launch { upcoming = runCatching { Core.arr("crm.bday_upcoming", jo("acc" to acc, "days" to 90)).map { it } }.getOrDefault(emptyList()) }
+            }, Modifier.fillMaxWidth()) { Text("👀 Xem trước: ai sinh nhật trong 90 ngày tới (set 1 lần chạy cả 2-3 tháng)") }
+            upcoming?.let { list ->
+                if (list.isEmpty()) Text("90 ngày tới chưa có ai có ngày sinh trong dữ liệu. Nhập ngày sinh ở tab Mọi người / Excel thì app mới biết để chúc.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                else {
+                    Text("Sẽ tự chúc ${list.size} lượt trong 90 ngày tới:", fontWeight = FontWeight.SemiBold)
+                    list.take(30).forEach { u -> Text("🎂 ${u.optString("day")} — ${u.optString("name")}", style = MaterialTheme.typography.bodySmall) }
+                    if (list.size > 30) Text("… và ${list.size - 30} người nữa", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            Text("Đúng ngày sinh, đúng giờ gửi đã hẹn. Chỉ tag khi người đó thật sự có trong nhóm chúc; không có trong nhóm thì bỏ qua và ghi vào báo cáo, không tag nhầm.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text("Mỗi người chỉ nhận 1 lời chúc/ngày · cách nhau ≥ 8 giây · tối đa 150 tin/ngày (chỉnh ở Nhật ký).",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(6.dp))
             Button(onClick = {
                 scope.launch {
                     runCatching {
-                        Core.obj("crm.bday_cfg_save", jo("acc" to acc, "enabled" to enabled, "templateId" to tid, "time" to time, "leadHours" to (lead.toIntOrNull() ?: 24), "mode" to mode))
+                        Core.obj("crm.bday_cfg_save", jo("acc" to acc, "enabled" to enabled, "templateId" to tid, "time" to time, "leadHours" to (lead.toIntOrNull() ?: 24), "mode" to mode, "groupConv" to groupConv, "groupTitle" to groupTitle, "reportConv" to reportConv, "reportTitle" to reportTitle, "groupText" to bdayEd.text, "groupFmt" to bdayEd.fmtJson(), "groupImages" to org.json.JSONArray(groupImages), "reportText" to reportText, "remindConv" to remindConv, "remindTitle" to remindTitle, "remindOffsets" to remindOffsets, "remindText" to remindText, "sendPrivate" to sendPrivate))
                     }.onSuccess { vm.toast("Đã lưu cài đặt sinh nhật"); open = false; onSaved(it) }.onFailure { vm.toast(msg(it)) }
                 }
             }, Modifier.fillMaxWidth()) { Text("Lưu") }
+            FilledTonalButton(onClick = {
+                scope.launch {
+                    runCatching {
+                        Core.obj("crm.bday_cfg_save", jo("acc" to acc, "enabled" to enabled, "templateId" to tid, "time" to time, "leadHours" to (lead.toIntOrNull() ?: 24), "mode" to mode, "groupConv" to groupConv, "groupTitle" to groupTitle, "reportConv" to reportConv, "reportTitle" to reportTitle, "groupText" to bdayEd.text, "groupFmt" to bdayEd.fmtJson(), "groupImages" to org.json.JSONArray(groupImages), "reportText" to reportText, "remindConv" to remindConv, "remindTitle" to remindTitle, "remindOffsets" to remindOffsets, "remindText" to remindText, "sendPrivate" to sendPrivate))
+                        val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+                        Core.call("crm.bday_batches", jo("acc" to acc))
+                        Core.call("crm.bday_approve", jo("acc" to acc, "day" to today))
+                    }.onSuccess { vm.toast("Đã gửi chúc hôm nay ngay") }.onFailure { vm.toast(msg(it)) }
+                }
+            }, Modifier.fillMaxWidth()) { Text("Gửi ngay (sinh nhật hôm nay)") }
         }
     }
     if (pick) TemplatePickerSheet(acc, onDismiss = { pick = false }) { t -> tid = t.optString("id"); pick = false }
+    if (pickGroup != 0) {
+        ModalBottomSheet(onDismissRequest = { pickGroup = 0 }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+            Text(if (pickGroup == 1) "Chọn nhóm đăng chúc sinh nhật" else "Chọn nhóm nhận báo cáo", fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+            LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                item {
+                    Row(Modifier.fillMaxWidth().clickable {
+                        when (pickGroup) { 1 -> { groupConv = ""; groupTitle = "" }; 3 -> { remindConv = ""; remindTitle = "" }; else -> { reportConv = ""; reportTitle = "" } }
+                        pickGroup = 0
+                    }.padding(horizontal = 16.dp, vertical = 12.dp)) { Text("Không chọn", color = MaterialTheme.colorScheme.error) }
+                }
+                items(groups.size) { i ->
+                    val g = groups[i]
+                    Row(Modifier.fillMaxWidth().clickable {
+                        if (pickGroup == 1) { groupConv = g.optString("id"); groupTitle = g.optString("title") }
+                        else { reportConv = g.optString("id"); reportTitle = g.optString("title") }
+                        pickGroup = 0
+                    }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Avatar(g.optString("title"), g.optString("id"), 36.dp, group = true, acc = acc)
+                        Spacer(Modifier.width(10.dp))
+                        Text(g.optString("title"), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+        }
+    }
 }
 
 @Composable

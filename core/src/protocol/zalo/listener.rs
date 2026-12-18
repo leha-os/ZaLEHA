@@ -60,6 +60,8 @@ pub async fn run(c: Arc<ZaloClient>, my_uid: String, tx: mpsc::Sender<ServerEven
     let mut ping = tokio::time::interval(Duration::from_millis(ping_ms));
     ping.tick().await;
     let mut keepalive = tokio::time::interval(Duration::from_secs(300));
+    let mut resync = tokio::time::interval(Duration::from_secs(60));
+    resync.tick().await;
     keepalive.tick().await;
     let mut cipher: Option<String> = None;
     let mut req_id = 0u64;
@@ -95,6 +97,17 @@ pub async fn run(c: Arc<ZaloClient>, my_uid: String, tx: mpsc::Sender<ServerEven
             _ = ping.tick() => {
                 if sink.send(WsMsg::Binary(frame(2, 1, &json!({"eventId": crate::util::now_ms()})))).await.is_err() {
                     return End::Closed("Mất kết nối".into());
+                }
+            }
+            _ = resync.tick() => {
+                // Chống sót tin: mỗi phút xin lại tin gần đây (510/511), DB tự
+                // khử trùng theo msgId. Tài khoản phụ hay sót khi realtime rớt gói.
+                if cipher.is_some() {
+                    for cmd in [510u16, 511u16] {
+                        req_id += 1;
+                        let d = json!({"first": true, "lastId": null, "preIds": [], "req_id": format!("req_{}", req_id)});
+                        let _ = sink.send(WsMsg::Binary(frame(cmd, 1, &d))).await;
+                    }
                 }
             }
             _ = keepalive.tick() => {
@@ -231,8 +244,8 @@ async fn handle(c: &ZaloClient, me: &str, cmd: u16, sub: u8, d: &Value, tx: &mps
         }
         (612, _) | (610, 1) | (611, 1) => {
             for r in arr("reacts").iter().chain(arr("reactGroups").iter()) {
-                for (msg_id, user_id, emoji) in parse::reaction(me, r) {
-                    let _ = tx.send(ServerEvent::Reaction { msg_id, user_id, emoji }).await;
+                for (msg_id, user_id, emoji, action_id) in parse::reaction(me, r) {
+                    let _ = tx.send(ServerEvent::Reaction { msg_id, user_id, emoji, action_id }).await;
                 }
             }
         }

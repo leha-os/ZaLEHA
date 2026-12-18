@@ -590,7 +590,7 @@ private fun AccountSheet(vm: AppVM, a: Account, onDismiss: () -> Unit) {
     var rename by remember { mutableStateOf(false) }
     var renameZalo by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
             Avatar(a.label, a.id, 44.dp)
             Spacer(Modifier.width(12.dp))
@@ -662,7 +662,7 @@ fun ConvSheet(vm: AppVM, acc: String, c: Conv, onDone: () -> Unit) {
         runCatching { Core.call(method, jo("acc" to acc, "conv" to c.id, *args)) }.onFailure { vm.toast(it.message ?: "") }
         onDone()
     }
-    ModalBottomSheet(onDismissRequest = onDone) {
+    ModalBottomSheet(onDismissRequest = onDone, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Text(c.title, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 20.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(8.dp))
         SettingRow(Icons.Outlined.PushPin, if (c.pinned) "Bỏ ghim hội thoại" else "Ghim hội thoại", onClick = { call("conv.pin", "on" to !c.pinned) })
@@ -710,7 +710,7 @@ fun muteLabel(until: Long): String = when {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MuteSheet(onDismiss: () -> Unit, onPick: (Int) -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Text("Tắt thông báo", fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
         val until8 = run {
             val now = java.util.Calendar.getInstance()

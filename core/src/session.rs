@@ -269,7 +269,7 @@ impl Session {
         emit(json!({"type": "unread", "acc": self.id, "n": self.db.unread_total()}));
     }
 
-    fn emit_msg_updated(&self, id: &str) {
+    pub fn emit_msg_updated(&self, id: &str) {
         if let Ok(Some(m)) = self.db.message(id) {
             emit(json!({"type": "message_updated", "acc": self.id, "conv": m["conv"], "msg": m}));
         }
@@ -540,9 +540,9 @@ impl Session {
                     self.emit_msg_updated(&id);
                 }
             }
-            ServerEvent::Reaction { msg_id, user_id, emoji } => {
+            ServerEvent::Reaction { msg_id, user_id, emoji, action_id } => {
                 if let Some(id) = self.db.resolve_id(&msg_id) {
-                    let _ = self.db.react(&id, &user_id, emoji.as_deref());
+                    let _ = self.db.react_count(&id, &user_id, emoji.as_deref(), &action_id);
                     self.emit_msg_updated(&id);
                 }
             }
@@ -1089,13 +1089,19 @@ impl Session {
             (Some(e), Some(cur)) if *e == cur => None,
             _ => emoji,
         };
-        self.db.react(msg_id, "me", emoji.as_deref())?;
+        match &emoji { Some(e) => self.db.react_pending(msg_id, e), None => { let _ = self.db.react(msg_id, "me", None); } }
         let sid = self.db.server_id(msg_id).unwrap_or_else(|| msg_id.to_string());
         let conv_id = self.db.conv_of(msg_id).unwrap_or_default();
         let meta = self.db.message_meta(msg_id);
         self.enqueue(Op::React { msg_id: sid, emoji, conv_id, meta })?;
         self.emit_msg_updated(msg_id);
         Ok(())
+    }
+
+    /// React from another signed-in account to a message known by server id
+    /// (bulk reactions: Zalo counts one reaction per account per message).
+    pub fn react_raw(&self, sid: &str, conv_id: &str, meta: &Value, emoji: &str) -> Result<()> {
+        self.enqueue(Op::React { msg_id: sid.to_string(), emoji: Some(emoji.to_string()), conv_id: conv_id.to_string(), meta: meta.clone() })
     }
 
     pub fn recall(&self, msg_id: &str) -> Result<()> {

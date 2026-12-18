@@ -113,7 +113,7 @@ pub fn recipients(c: &Connection) -> Result<Vec<Value>> {
     out.extend(rows.filter_map(|r| r.ok()));
     let mut st = c.prepare(
         "SELECT ct.id, ct.name, ct.phone, ct.birthday, ct.conv_id, ct.avatar FROM contacts ct
-         WHERE ct.is_friend=1 AND ct.id NOT IN (SELECT uid FROM crm_people WHERE uid IS NOT NULL AND is_deleted=0)",
+         WHERE (ct.is_friend=1 OR ct.birthday<>'') AND ct.id NOT IN (SELECT uid FROM crm_people WHERE uid IS NOT NULL AND is_deleted=0)",
     )?;
     let rows = st.query_map([], |r| {
         let id: String = r.get(0)?;

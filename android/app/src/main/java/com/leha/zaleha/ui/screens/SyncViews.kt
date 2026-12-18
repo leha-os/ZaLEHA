@@ -175,7 +175,7 @@ fun SyncLogSheet(vm: AppVM, acc: String, onDismiss: () -> Unit) {
         load()
         Core.events.filter { it.optString("type") == "sync_status" && it.optString("acc") == acc }.collect { load() }
     }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Nhật ký đồng bộ", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             FilledTonalButton(onClick = {
@@ -240,7 +240,7 @@ fun PhoneSyncSheet(vm: AppVM, acc: String, onDismiss: () -> Unit) {
     // this attempt: say so plainly instead of showing the old text forever.
     val superseded = startedAt > 0 && !running && !finished && !failed &&
         phase in setOf("online", "reconnecting", "connecting") && st.optLong("ts") > startedAt
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Đồng bộ tin nhắn cũ từ điện thoại", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Text(

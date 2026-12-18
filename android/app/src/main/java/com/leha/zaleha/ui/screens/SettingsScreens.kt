@@ -106,8 +106,7 @@ fun SettingsScreen(vm: AppVM) {
             ZaloCallAccessCard()
             if (acc != null) {
                 SectionTitle("Công cụ")
-                SettingRow(Icons.Outlined.Storefront, "Công cụ bán hàng (CRM)", "Khách hàng, sinh nhật, lịch gửi", onClick = { vm.push(Screen.CrmHub(acc.id)) })
-                SettingRow(Icons.Outlined.Build, "Công cụ nâng cao", "Gửi hàng loạt, nhắc việc, tiện ích", onClick = { vm.push(Screen.ToolsHub(acc.id)) })
+                SettingRow(Icons.Outlined.Build, "Công cụ", "Sinh nhật, lịch cá nhân, khách hàng, gửi hàng loạt, tiện ích", onClick = { vm.push(Screen.ToolsHub(acc.id)) })
             }
             SectionTitle("Dữ liệu")
             SettingRow(Icons.Outlined.Backup, "Sao lưu & chuyển máy", "Sao lưu, xuất Excel, chuyển điện thoại", onClick = { vm.push(Screen.Backup) })
@@ -143,7 +142,7 @@ fun CrmHubScreen(vm: AppVM, acc: String) {
         Triple("log", "Nhật ký gửi", "Lịch sử gửi và giới hạn mỗi ngày") to Icons.Outlined.ReceiptLong,
     )
     Column(Modifier.fillMaxSize()) {
-        SimpleTopBar("Công cụ bán hàng (CRM)", { vm.pop() })
+        SimpleTopBar("Công cụ", { vm.pop() })
         Column(Modifier.verticalScroll(rememberScrollState())) {
             Text(
                 "Tắt một mục chỉ ẩn mục đó khỏi danh sách này, dữ liệu vẫn được giữ nguyên.",
@@ -171,8 +170,15 @@ fun CrmHubScreen(vm: AppVM, acc: String) {
 @Composable
 fun ToolsHubScreen(vm: AppVM, acc: String) {
     Column(Modifier.fillMaxSize()) {
-        SimpleTopBar("Công cụ nâng cao", { vm.pop() })
+        SimpleTopBar("Công cụ", { vm.pop() })
         Column(Modifier.verticalScroll(rememberScrollState())) {
+            SettingRow(Icons.Outlined.Cake, "Sinh nhật", "Tự chúc, nhập tay/Excel, tag trong nhóm", onClick = { vm.push(Screen.Crm(acc, "birthday")) })
+            SettingRow(Icons.Outlined.CalendarMonth, "Lịch cá nhân", "Việc riêng, nhắc 1 ngày + 3 giờ, set cả năm", onClick = { vm.push(Screen.Crm(acc, "calendar")) })
+            SettingRow(Icons.Outlined.Groups, "Khách hàng", "Danh sách khách, nhập/xuất Excel", onClick = { vm.push(Screen.Crm(acc, "customers")) })
+            SettingRow(Icons.Outlined.Schedule, "Lịch gửi", "Gửi tin theo lịch hẹn", onClick = { vm.push(Screen.Crm(acc, "jobs")) })
+            SettingRow(Icons.Outlined.Description, "Mẫu tin", "Mẫu lời chúc và tin nhắn", onClick = { vm.push(Screen.Crm(acc, "templates")) })
+            SettingRow(Icons.Outlined.SupportAgent, "Trực nick", "Chuyển tin về nhóm chung", onClick = { vm.push(Screen.Crm(acc, "relay")) })
+            SettingRow(Icons.Outlined.ReceiptLong, "Nhật ký gửi", "Lịch sử gửi và giới hạn mỗi ngày", onClick = { vm.push(Screen.Crm(acc, "log")) })
             SettingRow(Icons.Outlined.WorkspacePremium, "Công cụ mở rộng", "Kho tài liệu, quản trị nhóm, nhật ký", onClick = { vm.push(Screen.ProTools(acc)) })
             SettingRow(Icons.Outlined.AutoAwesome, "AI & tự động", "Trả lời tự động, gắn nhãn, tóm tắt", onClick = { vm.push(Screen.AiHub(acc)) })
             SettingRow(Icons.Outlined.Bolt, "Mẫu trả lời nhanh", "Gõ / để chèn mẫu có sẵn", onClick = { vm.push(Screen.QuickReplies(acc)) })
@@ -651,7 +657,7 @@ fun AboutScreen(vm: AppVM) {
                 "• Dùng nhiều tài khoản Zalo cùng lúc, chuyển qua lại trong một chạm\n" +
                     "• Không lỡ tin nhờ đồng bộ chạy nền\n" +
                     "• Khoá app bằng mã PIN và vân tay\n" +
-                    "• Công cụ bán hàng: khách hàng, sinh nhật, lịch gửi tin\n" +
+                    "• Công cụ: sinh nhật, lịch cá nhân, khách hàng, lịch gửi tin\n" +
                     "• Sao lưu và chuyển sang điện thoại mới không mất tin",
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

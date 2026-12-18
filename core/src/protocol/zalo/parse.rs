@@ -550,7 +550,7 @@ pub fn undo(my_uid: &str, d: &Value, group: bool) -> Option<(String, String)> {
 }
 
 /// (msg global id, user, emoji)
-pub fn reaction(my_uid: &str, d: &Value) -> Vec<(String, String, Option<String>)> {
+pub fn reaction(my_uid: &str, d: &Value) -> Vec<(String, String, Option<String>, String)> {
     let c = match d.get("content") {
         Some(Value::String(s)) => serde_json::from_str::<Value>(s).unwrap_or(Value::Null),
         Some(v) => v.clone(),
@@ -563,7 +563,7 @@ pub fn reaction(my_uid: &str, d: &Value) -> Vec<(String, String, Option<String>)
     let emoji = zalo_to_emoji(&vstr(&c, "rIcon")).map(|s| s.to_string());
     c.get("rMsg")
         .and_then(|v| v.as_array())
-        .map(|a| a.iter().map(|m| (vstr(m, "gMsgID"), user.clone(), emoji.clone())).collect())
+        .map(|a| a.iter().map(|m| (vstr(m, "gMsgID"), user.clone(), emoji.clone(), vstr(d, "actionId"))).collect())
         .unwrap_or_default()
 }
 

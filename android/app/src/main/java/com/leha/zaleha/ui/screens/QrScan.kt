@@ -64,7 +64,7 @@ fun QrScanSheet(vm: AppVM, acc: String, onDismiss: () -> Unit) {
         }
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
             Text("Quét mã QR", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Text(

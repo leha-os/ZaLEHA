@@ -220,12 +220,10 @@ fun ChatScreen(vm: AppVM, s: Screen.Chat) {
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f).clickable { vm.push(Screen.ConvInfo(s.acc, s.conv, title)) }) {
                     Text(title.takeIf { it.isNotBlank() && it != "?" && !(it.length >= 9 && it.all { c -> c.isDigit() }) } ?: "Người dùng Zalo", fontWeight = FontWeight.SemiBold, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Color.White)
-                    Text(
-                        typing?.let { "$it đang soạn tin…" } ?: peerOnline?.let { "$it · $accLabel" } ?: "qua tài khoản: $accLabel",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color.White.copy(alpha = 0.85f),
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
+                    (typing?.let { "$it đang soạn tin…" } ?: peerOnline)?.let { sub ->
+                        Text(sub, style = MaterialTheme.typography.labelSmall,
+                            color = Color.White.copy(alpha = 0.85f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
                 if (!isGroup) {
                     IconButton(onClick = { callVideo = false }) { Icon(Icons.Outlined.Call, "Gọi thoại") }
@@ -340,7 +338,16 @@ fun ChatScreen(vm: AppVM, s: Screen.Chat) {
                 cm.setPrimaryClip(ClipData.newPlainText("tin nhắn", m.body))
                 vm.toast("Đã sao chép")
             },
-            onSelectText = { selectMsg = m },
+            onBulkReact = { items ->
+                scope.launch {
+                    runCatching {
+                        Core.obj("msg.react_bulk", jo("acc" to s.acc, "msg" to m.id,
+                            "items" to org.json.JSONArray(items.map { jo("emoji" to it.first, "count" to it.second) })))
+                    }.onSuccess { r ->
+                        vm.toast("Đã thả ${r.optInt("sent")} cảm xúc")
+                    }.onFailure { vm.toast(it.message ?: "Không thả được") }
+                }
+            },
             onSaveDocs = {
                 scope.launch {
                     runCatching {
@@ -441,7 +448,7 @@ fun ChatScreen(vm: AppVM, s: Screen.Chat) {
     callVideo?.let { video -> CallDialog(vm, s.acc, s.conv, title, video) { callVideo = null } }
     profileOf?.let { uid -> ProfileSheet(vm, s.acc, uid) { profileOf = null } }
     if (showPins) {
-        ModalBottomSheet(onDismissRequest = { showPins = false }) {
+        ModalBottomSheet(onDismissRequest = { showPins = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
             Text("Tin đã ghim", fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
             pins.forEach { p ->
                 Row(Modifier.fillMaxWidth().clickable {
@@ -596,7 +603,7 @@ private fun Composer(
             putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Nói tiếng Việt…")
         }
         runCatching { dictateLauncher.launch(intent) }
-            .onFailure { vm.toast("Máy chưa có dịch vụ nhận dạng giọng nói (cài Google app/bật nhập giọng nói)") }
+            .onFailure { vm.toast("Máy chưa có dịch vụ nhận dạng giọng nói (cài Google app / bật nhập giọng nói)") }
     }
     val prefs = remember { ctx.getSharedPreferences("zaleha_ui", Context.MODE_PRIVATE) }
     var imgQuality by remember { mutableStateOf(prefs.getString("img_quality", "original") ?: "original") }
@@ -900,7 +907,7 @@ private fun FancyFontSheet(sample: String, onDismiss: () -> Unit, onPick: (Strin
     LaunchedEffect(sample) {
         fonts = withContext(Dispatchers.IO) { runCatching { Core.arr("text.fonts", jo("text" to sample)).map { it } }.getOrDefault(emptyList()) }
     }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Text("Kiểu chữ Unicode", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 20.dp))
         Text("Áp dụng cho chữ đang chọn (hoặc cả tin nếu chưa chọn). Người nhận thấy đúng kiểu này trên mọi máy.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
@@ -997,7 +1004,7 @@ internal fun RecalledSheet(acc: String, conv: String, onImage: (List<MediaItem>,
     LaunchedEffect(conv) {
         list = runCatching { Core.arr("conv.recalled", jo("acc" to acc, "conv" to conv)).map { Msg.from(it) } }.getOrDefault(emptyList())
     }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Text("Tin nhắn đã thu hồi", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 20.dp))
         Text("Nội dung gốc được giữ lại trên máy này (người gửi đã thu hồi).", style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))

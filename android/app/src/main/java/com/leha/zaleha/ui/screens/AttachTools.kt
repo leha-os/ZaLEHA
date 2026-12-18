@@ -68,7 +68,7 @@ data class AttachTool(val icon: ImageVector, val label: String, val color: Color
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AttachPanel(tools: List<AttachTool>, onDismiss: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         tools.chunked(4).forEach { row ->
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp)) {
                 row.forEach { t ->
@@ -158,7 +158,7 @@ fun CardPickerSheet(vm: AppVM, acc: String, conv: String, onDismiss: () -> Unit)
     var list by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var sending by remember { mutableStateOf(false) }
     LaunchedEffect(q) { list = runCatching { Core.arr("friends.list", jo("acc" to acc, "q" to q)).map { it } }.getOrDefault(emptyList()) }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Text("Gửi danh thiếp", fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 20.dp))
         OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), singleLine = true,
             placeholder = { Text("Tìm bạn bè") }, leadingIcon = { Icon(Icons.Outlined.Search, null) })
@@ -200,7 +200,7 @@ fun ReminderSheet(vm: AppVM, acc: String, conv: String, onDismiss: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     val df = remember { java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.US) }
     val tf = remember { java.text.SimpleDateFormat("HH:mm", java.util.Locale.US) }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.padding(horizontal = 16.dp)) {
             Text("Tạo nhắc hẹn", fontWeight = FontWeight.Bold, fontSize = 18.sp)
             Text("Mọi người trong cuộc trò chuyện sẽ nhận được nhắc hẹn này.", style = MaterialTheme.typography.bodySmall,
@@ -274,7 +274,7 @@ fun QuickMessagesSheet(acc: String, onPick: (String) -> Unit, onDismiss: () -> U
         list = l
         scope.launch { runCatching { Core.call("quick.save", jo("acc" to acc, "list" to JSONArray(l))) } }
     }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Tin nhắn nhanh", fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.weight(1f))
             TextButton(onClick = { adding = !adding }) { Text(if (adding) "Đóng" else "+ Thêm") }

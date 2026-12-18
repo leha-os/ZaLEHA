@@ -179,7 +179,7 @@ fun BroadcastScreen(vm: AppVM, acc: String) {
                 }
                 OutlinedTextField(name, { name = it.take(60) }, Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true, label = { Text("Tên lịch (để quản lý trong CRM → Lịch gửi)") })
             }
-            Text("Tin được gửi lần lượt, giãn cách theo Cài đặt CRM để tránh bị Zalo khoá. Theo dõi và huỷ trong CRM → Nhật ký/Lịch gửi.",
+            Text("Tin được gửi lần lượt, giãn cách theo Cài đặt CRM để tránh bị Zalo khoá. Theo dõi và huỷ trong CRM → Nhật ký / Lịch gửi.",
                 Modifier.padding(vertical = 6.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Button(

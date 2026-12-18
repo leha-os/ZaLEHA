@@ -7,6 +7,7 @@
 //! person and to limit the risk of the account being restricted.
 
 pub mod birthday;
+pub mod calendar;
 pub mod people;
 pub mod relay;
 pub mod report;
@@ -397,6 +398,7 @@ pub fn tick(s: &Arc<Session>) {
         // Errors are not logged: they may contain message content.
     }
     birthday::tick(s, now);
+    calendar::tick(s, now);
     crate::pro2::drip_tick(s);
     if s.state.load(Ordering::Relaxed) != ONLINE {
         return;

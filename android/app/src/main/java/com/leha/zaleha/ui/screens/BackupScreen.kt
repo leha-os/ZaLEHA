@@ -162,7 +162,7 @@ fun BackupScreen(vm: AppVM) {
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(20.dp, 0.dp),
             )
 
-            SectionTitle("Chuyển máy/khôi phục")
+            SectionTitle("Chuyển máy / khôi phục")
             SettingRow(Icons.Outlined.Restore, "Khôi phục từ tệp sao lưu", "Chọn tệp .zlb — gộp vào tài khoản đang có, không trùng tin",
                 onClick = { if (busy == null) pickFile.launch(arrayOf("*/*")) })
             Text(

@@ -123,7 +123,7 @@ fn parse_csv(bytes: &[u8]) -> Vec<Vec<String>> {
 }
 
 /// Read every sheet's rows as text. Returns (sheet name, rows).
-fn read_rows(bytes: &[u8], file_name: &str) -> Result<Vec<(String, Vec<Vec<String>>)>> {
+pub fn read_rows(bytes: &[u8], file_name: &str) -> Result<Vec<(String, Vec<Vec<String>>)>> {
     let lower = file_name.to_lowercase();
     if lower.ends_with(".csv") || lower.ends_with(".txt") {
         return Ok(vec![("CSV".into(), parse_csv(bytes))]);

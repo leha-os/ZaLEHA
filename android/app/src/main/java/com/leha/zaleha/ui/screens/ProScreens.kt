@@ -195,7 +195,7 @@ fun AiSettingsScreen(vm: AppVM, acc: String) {
             SwitchRow(Icons.Outlined.SmartToy, "Bật tự trả lời", "Chỉ tin mới đến; tự dừng nếu bạn đã trả lời", enabled) { enabled = it }
             SwitchRow(Icons.Outlined.Groups, "Trả lời cả trong nhóm", null, groupsOn) { groupsOn = it }
             SwitchRow(Icons.Outlined.PersonSearch, "Chỉ người lạ (chưa kết bạn)", "Bạn bè quen vẫn do bạn trả lời", strangers) { strangers = it }
-            OutlinedTextField(business, { business = it }, Modifier.fillMaxWidth().heightIn(min = 120.dp), label = { Text("Thông tin cửa hàng/dịch vụ/bảng giá/câu hỏi thường gặp") },
+            OutlinedTextField(business, { business = it }, Modifier.fillMaxWidth().heightIn(min = 120.dp), label = { Text("Thông tin cửa hàng / dịch vụ / bảng giá / câu hỏi thường gặp") },
                 placeholder = { Text("VD: Tiệm bánh kem ABC, 12 Lê Lợi Q1. Bánh 16cm 250k, 20cm 350k. Giao nội thành 30k. Mở 7h–21h…") })
             OutlinedTextField(style, { style = it }, Modifier.fillMaxWidth().padding(top = 8.dp), label = { Text("Cách xưng hô, giọng văn") })
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

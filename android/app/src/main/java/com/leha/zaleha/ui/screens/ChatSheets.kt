@@ -63,10 +63,13 @@ fun MessageActions(
     onSave: (() -> Unit)? = null,
     onReceipt: (() -> Unit)? = null,
     onAiText: ((String) -> Unit)? = null,
+    onBulkReact: ((List<Pair<String, Int>>) -> Unit)? = null,
 ) {
     fun act(f: () -> Unit) { f(); onDismiss() }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         var more by remember { mutableStateOf(false) }
+        var bulk by remember { mutableStateOf(false) }
+        val bulkCounts = remember { mutableStateMapOf<String, Int>() }
         if (m.recalled != 1) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
             AllReactions.take(6).forEach { e ->
                 Text(
@@ -97,12 +100,54 @@ fun MessageActions(
             }
         }
         if (m.myReaction != null && m.recalled != 1) SettingRow(Icons.Outlined.HeartBroken, "Bỏ cảm xúc của tôi", onClick = { act { onReact("") } })
+        if (onBulkReact != null && m.recalled != 1) {
+            SettingRow(Icons.Outlined.Favorite, "Thả cảm xúc hàng loạt", "Chọn các icon + số lượng, hệ thống tự thả theo số ghi", onClick = { bulk = !bulk })
+            if (bulk) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+                    Text("1 tài khoản thả nhiều lần được. Chọn icon và số lượng, hệ thống tự thả đúng số đã ghi.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    AllReactions.take(12).chunked(4).forEach { row ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                            row.forEach { e ->
+                                val n = bulkCounts[e] ?: 0
+                                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(vertical = 4.dp)) {
+                                    Text(e, fontSize = 26.sp, modifier = Modifier.clip(CircleShape)
+                                        .background(if (n > 0) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+                                        .clickable { bulkCounts[e] = n + 1 }.padding(6.dp))
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        TextButton(onClick = { bulkCounts[e] = maxOf(0, n - 1) }, contentPadding = PaddingValues(0.dp), modifier = Modifier.size(26.dp)) { Text("−") }
+                                        OutlinedTextField(
+                                            value = if (n == 0) "" else n.toString(),
+                                            onValueChange = { v -> bulkCounts[e] = v.filter { it.isDigit() }.take(4).toIntOrNull() ?: 0 },
+                                            placeholder = { Text("0") }, singleLine = true,
+                                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+                                            modifier = Modifier.width(58.dp), textStyle = MaterialTheme.typography.bodyMedium.copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center),
+                                        )
+                                        TextButton(onClick = { bulkCounts[e] = n + 1 }, contentPadding = PaddingValues(0.dp), modifier = Modifier.size(26.dp)) { Text("+") }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(10, 50, 100).forEach { q ->
+                            AssistChip(onClick = { bulkCounts["❤️"] = q }, label = { Text("❤️ x$q") })
+                        }
+                        if (bulkCounts.values.any { it > 0 }) AssistChip(onClick = { bulkCounts.clear() }, label = { Text("Xoá chọn") })
+                    }
+                    val total = bulkCounts.values.sum()
+                    Button(onClick = { act { onBulkReact(bulkCounts.filter { it.value > 0 }.map { it.key to it.value }) } },
+                        enabled = total > 0, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                        Text("Thả ngay ($total cảm xúc)")
+                    }
+                }
+            }
+        }
         Spacer(Modifier.height(8.dp))
         if (m.recalled != 1) {
             SettingRow(Icons.AutoMirrored.Filled.Reply, "Trả lời", onClick = { act(onReply) })
             if (m.kind != Msg.POLL) SettingRow(Icons.Filled.Shortcut, "Chuyển tiếp (chọn tài khoản & hội thoại)", onClick = { act(onForward) })
             if (m.kind == Msg.TEXT) SettingRow(Icons.Outlined.ContentCopy, "Sao chép", onClick = { act(onCopy) })
-            if (m.kind == Msg.TEXT && onSelectText != null) SettingRow(Icons.Outlined.TextFields, "Chọn văn bản", "Bôi chọn từng đoạn rồi sao chép như trên trình duyệt", onClick = { act(onSelectText) })
             if (onSaveDocs != null) SettingRow(Icons.Outlined.Folder, "Lưu vào My Documents", "Lưu vào kho file của chính bạn", onClick = { act(onSaveDocs) })
             SettingRow(Icons.Outlined.PushPin, if (m.pinned) "Bỏ ghim" else "Ghim tin nhắn", onClick = { act(onPin) })
             if (m.mine) SettingRow(Icons.Outlined.DeleteForever, "Thu hồi & xoá sạch phía tôi",
@@ -133,7 +178,7 @@ fun ForwardSheet(vm: AppVM, srcAcc: String, m: Msg, onDismiss: () -> Unit) {
     LaunchedEffect(dst) {
         convs = runCatching { Core.arr("conv.list", jo("acc" to dst)).map { Conv.from(it) } }.getOrDefault(emptyList())
     }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Text("Chuyển tiếp đến", fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 20.dp))
         Text("1. Chọn tài khoản đích", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 20.dp, top = 8.dp))
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -173,7 +218,7 @@ fun PollCreateSheet(onDismiss: () -> Unit, onCreate: (String, List<String>, Bool
     var q by remember { mutableStateOf("") }
     val opts = remember { mutableStateListOf("", "") }
     var multi by remember { mutableStateOf(false) }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.padding(horizontal = 20.dp)) {
             Text("Tạo bình chọn", fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))
@@ -211,7 +256,7 @@ fun ProfileSheet(vm: AppVM, acc: String, uid: String, onDismiss: () -> Unit) {
     LaunchedEffect(uid) { info = runCatching { Core.obj("contact.info", jo("acc" to acc, "uid" to uid)) }.getOrNull() }
     val name = info?.optString("name")?.ifBlank { null } ?: "Thành viên"
     val conv = "u_$uid"
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             var bigAvatar by remember { mutableStateOf(false) }
             val avatarUrl = info?.optString("avatar").orEmpty()

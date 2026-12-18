@@ -152,6 +152,14 @@ fun MessageBubble(
         if (onQuickHeart != null && m.recalled != 1) {
             QuickHeart(m, onQuickHeart, Modifier.align(Alignment.BottomEnd).offset(x = 6.dp, y = 7.dp))
         }
+        // Menu (bulk reactions, reply, forward…): text long-press is for selecting.
+        Box(
+            Modifier.align(if (m.mine) Alignment.TopStart else Alignment.TopEnd)
+                .offset(x = if (m.mine) (-24).dp else 24.dp, y = 0.dp)
+                .size(22.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f))
+                .clickable { onLong() },
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.Filled.MoreHoriz, "Tuỳ chọn tin nhắn", Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
         if (onQuickHeart != null && m.recalled != 1) Spacer(Modifier.height(6.dp))
         if (bare && (showMeta || m.status == -1 || m.status == 0 || m.pinned)) MetaLine(m, MaterialTheme.colorScheme.onSurfaceVariant, onRetryOrInfo)
@@ -436,10 +444,13 @@ private fun MessageContentByKind(acc: String, m: Msg, fg: Color, onImage: (List<
         } else {
             val cc = LocalChatColors.current
             val linkColor = if (cc.dark) Color(0xFF8AB4FF) else Color(0xFF1A56DB)
-            Text(
-                richText(m.body, m.spans, linkColor, fg.copy(alpha = 0.1f), fg.copy(alpha = 0.7f), onMention),
-                color = fg, style = MaterialTheme.typography.bodyLarge.copy(fontSize = (16 * cc.textScale).sp, lineHeight = (16 * cc.textScale * cc.lineMul).sp),
-            )
+            // Long-press text = select immediately, like a web browser.
+            androidx.compose.foundation.text.selection.SelectionContainer {
+                Text(
+                    richText(m.body, m.spans, linkColor, fg.copy(alpha = 0.1f), fg.copy(alpha = 0.7f), onMention),
+                    color = fg, style = MaterialTheme.typography.bodyLarge.copy(fontSize = (16 * cc.textScale).sp, lineHeight = (16 * cc.textScale * cc.lineMul).sp),
+                )
+            }
             m.preview?.let { p ->
                 Column(
                     Modifier.padding(top = 6.dp).widthIn(max = 280.dp).clip(RoundedCornerShape(10.dp)).background(fg.copy(alpha = 0.07f))
@@ -814,7 +825,7 @@ fun ReactionsSheet(acc: String, m: Msg, onUser: ((String) -> Unit)? = null, onDi
         list = runCatching { com.leha.zaleha.core.Core.arr("msg.reactions", com.leha.zaleha.core.jo("acc" to acc, "msg" to m.id)).let { a -> List(a.length()) { a.getJSONObject(it) } } }
             .getOrDefault(emptyList())
     }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         val all = list
         Text("Cảm xúc · ${m.reactions.sumOf { it.count }}", Modifier.padding(horizontal = 20.dp), fontWeight = FontWeight.SemiBold)
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

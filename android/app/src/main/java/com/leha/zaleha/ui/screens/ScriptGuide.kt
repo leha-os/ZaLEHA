@@ -88,7 +88,7 @@ fun ScriptGuideSheet(onDismiss: () -> Unit, onUse: ((String) -> Unit)? = null) {
 
             H("Bước làm")
             P("1. Bấm \"Thêm tiện ích\" → chọn một mẫu gần giống nhất (hoặc \"Script trống\").\n" +
-                "2. Sửa script, chọn phạm vi: Tất cả/Chỉ 1-1/Chỉ nhóm.\n" +
+                "2. Sửa script, chọn phạm vi: Tất cả / Chỉ 1-1 / Chỉ nhóm.\n" +
                 "3. Gõ một tin thử ở phần \"Chạy thử\" → xem \"Sẽ làm: …\". Chạy thử KHÔNG gửi thật.\n" +
                 "4. Bật công tắc và Lưu. Xem kết quả thật ở tab \"Nhật ký chạy\".")
 
@@ -140,7 +140,7 @@ fun ScriptGuideSheet(onDismiss: () -> Unit, onUse: ((String) -> Unit)? = null) {
 
             H("Giới hạn an toàn (chống bị Zalo khoá)")
             P("• Mỗi tin chỉ làm tối đa 5 hành động.\n" +
-                "• Mỗi hội thoại chỉ nhận 1 tin tự động/20 giây từ cùng một tiện ích.\n" +
+                "• Mỗi hội thoại chỉ nhận 1 tin tự động / 20 giây từ cùng một tiện ích.\n" +
                 "• Chỉ chạy với tin mới (dưới 10 phút), không chạy với tin cũ khi đồng bộ, không chạy với tin chính bạn gửi.\n" +
                 "• Script chạy quá lâu sẽ bị dừng và ghi lỗi vào Nhật ký chạy.")
 

@@ -316,7 +316,7 @@ fun ConvInfoScreen(vm: AppVM, s: Screen.ConvInfo) {
     if (showPins) {
         var pins by remember { mutableStateOf<List<Msg>?>(null) }
         LaunchedEffect(Unit) { pins = runCatching { Core.arr("conv.pins", jo("acc" to s.acc, "conv" to s.conv)).map { Msg.from(it) } }.getOrDefault(emptyList()) }
-        ModalBottomSheet(onDismissRequest = { showPins = false }) {
+        ModalBottomSheet(onDismissRequest = { showPins = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
             Text("Tin đã ghim", fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
             val p = pins
             if (p == null) Box(Modifier.fillMaxWidth().height(100.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }

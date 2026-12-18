@@ -116,7 +116,8 @@ impl AccountDb {
                  CREATE VIRTUAL TABLE IF NOT EXISTS msg_fts USING fts5(norm, content='', contentless_delete=1,
                     tokenize='unicode61 remove_diacritics 2');
                  CREATE TABLE IF NOT EXISTS reactions(msg_id TEXT NOT NULL, user_id TEXT NOT NULL, emoji TEXT NOT NULL,
-                    PRIMARY KEY(msg_id, user_id));
+                    count INTEGER NOT NULL DEFAULT 1, PRIMARY KEY(msg_id, user_id, emoji));
+                 CREATE TABLE IF NOT EXISTS reaction_events(action_id TEXT PRIMARY KEY);
                  CREATE TABLE IF NOT EXISTS pins(conv_id TEXT NOT NULL, msg_id TEXT NOT NULL, ts INTEGER NOT NULL,
                     PRIMARY KEY(conv_id, msg_id));
                  CREATE TABLE IF NOT EXISTS polls(id TEXT PRIMARY KEY, conv_id TEXT NOT NULL, question TEXT NOT NULL,
@@ -806,29 +807,54 @@ impl AccountDb {
     }
 
     pub fn react(&self, msg_id: &str, user: &str, emoji: Option<&str>) -> Result<()> {
+        self.react_count(msg_id, user, emoji, "")
+    }
+
+    /// One reaction tap. Counts accumulate per (message, user, emoji) like
+    /// Zalo (442 from one person across types); action_id dedupes replays.
+    pub fn react_count(&self, msg_id: &str, user: &str, emoji: Option<&str>, action_id: &str) -> Result<()> {
         let c = self.conn.lock();
+        let _ = c.execute("CREATE TABLE IF NOT EXISTS reaction_events(action_id TEXT PRIMARY KEY)", []);
+        if !action_id.is_empty() {
+            let n = c.execute("INSERT OR IGNORE INTO reaction_events(action_id) VALUES(?1)", params![action_id])?;
+            if n == 0 { return Ok(()); }
+        }
+        // Migrate legacy table (PK msg+user) if present.
+        let legacy: i64 = c.query_row("SELECT COUNT(*) FROM pragma_table_info('reactions') WHERE name='count'", [], |r| r.get(0)).unwrap_or(0);
+        if legacy == 0 {
+            let _ = c.execute_batch("ALTER TABLE reactions RENAME TO reactions_old; CREATE TABLE reactions(msg_id TEXT NOT NULL, user_id TEXT NOT NULL, emoji TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 1, PRIMARY KEY(msg_id,user_id,emoji)); INSERT OR IGNORE INTO reactions SELECT msg_id,user_id,emoji,1 FROM reactions_old; DROP TABLE reactions_old;");
+        }
         match emoji {
-            Some(e) => c.execute(
-                "INSERT INTO reactions(msg_id,user_id,emoji) VALUES(?1,?2,?3) ON CONFLICT(msg_id,user_id) DO UPDATE SET emoji=excluded.emoji",
-                params![msg_id, user, e],
-            )?,
-            None => c.execute("DELETE FROM reactions WHERE msg_id=?1 AND user_id=?2", params![msg_id, user])?,
+            Some(e) => {
+                let e = if e == "🥲" { "😂" } else { e };
+                c.execute(
+                    "INSERT INTO reactions(msg_id,user_id,emoji,count) VALUES(?1,?2,?3,1) ON CONFLICT(msg_id,user_id,emoji) DO UPDATE SET count=count+1",
+                    params![msg_id, user, e],
+                )?;
+            }
+            None => { c.execute("DELETE FROM reactions WHERE msg_id=?1 AND user_id=?2", params![msg_id, user])?; }
         };
         Ok(())
+    }
+
+    /// Optimistic local row without counting (server echo counts it).
+    pub fn react_pending(&self, msg_id: &str, emoji: &str) {
+        let c = self.conn.lock();
+        let _ = c.execute("INSERT OR IGNORE INTO reactions(msg_id,user_id,emoji,count) VALUES(?1,'me',?2,0)", params![msg_id, emoji]);
     }
 
     /// Who reacted to a message: [{user, name, avatar, emoji}], me first.
     pub fn reaction_list(&self, msg_id: &str) -> Vec<Value> {
         let c = self.conn.lock();
         let Ok(mut st) = c.prepare(
-            "SELECT r.user_id, r.emoji, COALESCE(ct.name,''), COALESCE(ct.avatar,'') FROM reactions r
+            "SELECT r.user_id, r.emoji, COALESCE(ct.name,''), COALESCE(ct.avatar,''), r.count FROM reactions r
              LEFT JOIN contacts ct ON ct.id = r.user_id WHERE r.msg_id = ?1 ORDER BY (r.user_id='me') DESC, r.emoji",
         ) else { return vec![] };
         st.query_map([msg_id], |r| {
             let user: String = r.get(0)?;
             let name: String = r.get(2)?;
             Ok(json!({"user": user, "emoji": r.get::<_, String>(1)?, "name": if user == "me" { "Bạn".to_string() } else if name.is_empty() { user.clone() } else { name },
-                      "avatar": r.get::<_, String>(3)?}))
+                      "avatar": r.get::<_, String>(3)?, "count": r.get::<_, i64>(4).unwrap_or(1)}))
         })
         .map(|rows| rows.flatten().collect())
         .unwrap_or_default()
@@ -942,7 +968,7 @@ impl AccountDb {
             .ok()
         });
         let mut reactions = Vec::new();
-        if let Ok(mut st) = c.prepare_cached("SELECT emoji, COUNT(*) FROM reactions WHERE msg_id=?1 GROUP BY emoji ORDER BY COUNT(*) DESC") {
+        if let Ok(mut st) = c.prepare_cached("SELECT emoji, SUM(COALESCE(count,1)) FROM reactions WHERE msg_id=?1 GROUP BY emoji ORDER BY 2 DESC") {
             if let Ok(rows) = st.query_map([&id], |q| Ok(json!({"e": q.get::<_, String>(0)?, "n": q.get::<_, i64>(1)?}))) {
                 reactions.extend(rows.flatten());
             }

@@ -117,7 +117,7 @@ pub enum ServerEvent {
     /// Batch of history (does not trigger notifications or unread counters).
     History(Vec<RemoteMessage>),
     Recall { conv_id: String, msg_id: String },
-    Reaction { msg_id: String, user_id: String, emoji: Option<String> },
+    Reaction { msg_id: String, user_id: String, emoji: Option<String>, action_id: String },
     Typing { conv_id: String, user_id: String, name: String },
     Status { msg_id: String, status: i64 },
     PollVote { poll_id: String, user_id: String, options: Vec<i64> },

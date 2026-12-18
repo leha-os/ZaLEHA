@@ -19,6 +19,19 @@ pub fn config(s: &Session) -> Value {
         "leadHours": v["leadHours"].as_i64().unwrap_or(24).clamp(0, 72),
         // approve: send only after "Duyệt"; auto: send without approval; manual: reminders only
         "mode": v["mode"].as_str().unwrap_or("approve"),
+        "groupConv": v["groupConv"].as_str().unwrap_or(""),
+        "groupTitle": v["groupTitle"].as_str().unwrap_or(""),
+        "reportConv": v["reportConv"].as_str().unwrap_or(""),
+        "reportTitle": v["reportTitle"].as_str().unwrap_or(""),
+        "groupText": v["groupText"].as_str().unwrap_or(""),
+        "groupFmt": v["groupFmt"].clone(),
+        "groupImages": v["groupImages"].clone(),
+        "reportText": v["reportText"].as_str().unwrap_or(""),
+        "remindConv": v["remindConv"].as_str().unwrap_or(""),
+        "remindTitle": v["remindTitle"].as_str().unwrap_or(""),
+        "remindOffsets": v["remindOffsets"].as_str().unwrap_or("1d"),
+        "remindText": v["remindText"].as_str().unwrap_or(""),
+        "sendPrivate": v["sendPrivate"].as_bool().unwrap_or(true),
     })
 }
 
@@ -31,12 +44,26 @@ pub fn save_config(s: &Session, a: &Value) -> Result<Value> {
     }
     let tid = a["templateId"].as_str().unwrap_or("");
     let enabled = a["enabled"].as_bool().unwrap_or(false);
-    if enabled && mode != "manual" && s.db.with_db(|c| store::template(c, tid))?.is_none() {
-        return Err(anyhow!("Chọn mẫu tin chúc mừng sinh nhật"));
+    let has_own = !a["groupText"].as_str().unwrap_or("").trim().is_empty();
+    if enabled && mode != "manual" && !has_own && s.db.with_db(|c| store::template(c, tid))?.is_none() {
+        return Err(anyhow!("Soạn câu chúc sinh nhật hoặc chọn mẫu tin"));
     }
     let cfg = json!({
         "enabled": enabled, "templateId": tid, "time": t.format("%H:%M").to_string(),
         "leadHours": a["leadHours"].as_i64().unwrap_or(24).clamp(0, 72), "mode": mode,
+        "groupConv": a["groupConv"].as_str().unwrap_or(""),
+        "groupTitle": a["groupTitle"].as_str().unwrap_or(""),
+        "reportConv": a["reportConv"].as_str().unwrap_or(""),
+        "reportTitle": a["reportTitle"].as_str().unwrap_or(""),
+        "groupText": a["groupText"].as_str().unwrap_or(""),
+        "groupFmt": a["groupFmt"].clone(),
+        "groupImages": a["groupImages"].clone(),
+        "reportText": a["reportText"].as_str().unwrap_or(""),
+        "remindConv": a["remindConv"].as_str().unwrap_or(""),
+        "remindTitle": a["remindTitle"].as_str().unwrap_or(""),
+        "remindOffsets": a["remindOffsets"].as_str().unwrap_or("1d"),
+        "remindText": a["remindText"].as_str().unwrap_or(""),
+        "sendPrivate": a["sendPrivate"].as_bool().unwrap_or(true),
     });
     s.db.kv_set("bday_cfg", &cfg.to_string())?;
     Ok(cfg)
@@ -49,11 +76,74 @@ fn send_at(cfg: &Value, day: NaiveDate) -> i64 {
 
 /// People to greet on `day`: roster + friends with a birthday that day, not opted out.
 fn people_on(s: &Session, day: NaiveDate) -> Result<Vec<Value>> {
-    Ok(s.db.with_db(store::recipients)?
+    let mut out: Vec<Value> = s.db.with_db(store::recipients)?
         .into_iter()
         .filter(|c| !c["optOut"].as_bool().unwrap_or(false))
         .filter(|c| super::born_on(c["birthday"].as_str().unwrap_or(""), day))
-        .collect())
+        .collect();
+    // Manual entries (typed / Excel): people in the group who are not friends.
+    for m in manual_list(s).unwrap_or_default() {
+        if !super::born_on(m["birthday"].as_str().unwrap_or(""), day) { continue; }
+        let uid = m["uid"].as_str().unwrap_or("").to_string();
+        if !uid.is_empty() && out.iter().any(|c| c["uid"].as_str() == Some(uid.as_str())) { continue; }
+        out.push(json!({"key": format!("m_{}", m["id"].as_str().unwrap_or("")),
+            "personId": null, "name": m["name"], "uid": if uid.is_empty() { Value::Null } else { json!(uid) },
+            "conv": if uid.is_empty() { Value::Null } else { json!(format!("u_{}", uid)) },
+            "birthday": m["birthday"], "optOut": false}));
+    }
+    Ok(out)
+}
+
+fn ensure_manual(s: &Session) {
+    let _ = s.db.with_conn(|c| c.execute_batch(
+        "CREATE TABLE IF NOT EXISTS bday_manual(id TEXT PRIMARY KEY, name TEXT, uid TEXT, birthday TEXT, phone TEXT)"));
+}
+
+pub fn manual_list(s: &Session) -> Result<Vec<Value>> {
+    ensure_manual(s);
+    s.db.with_conn(|c| {
+        let mut st = c.prepare("SELECT id,name,uid,birthday,phone FROM bday_manual ORDER BY name")?;
+        let v = st.query_map([], |r| Ok(json!({"id": r.get::<_,String>(0)?, "name": r.get::<_,String>(1)?,
+            "uid": r.get::<_,String>(2)?, "birthday": r.get::<_,String>(3)?, "phone": r.get::<_,String>(4)?})))?
+            .filter_map(|r| r.ok()).collect();
+        Ok(v)
+    })
+}
+
+/// Add/update many manual birthdays at once. Rows: {name, birthday, uid?, phone?}
+/// uid auto-matched by exact name against group members/contacts when missing.
+pub fn manual_save_many(s: &Session, a: &Value) -> Result<Value> {
+    ensure_manual(s);
+    let group = a["groupConv"].as_str().unwrap_or("");
+    let members = if group.starts_with("g_") { s.db.conv_members(group) } else { vec![] };
+    let mut added = 0; let mut matched = 0; let mut errors = Vec::new();
+    for (i, row) in a["rows"].as_array().cloned().unwrap_or_default().iter().enumerate() {
+        let name = row["name"].as_str().unwrap_or("").trim().to_string();
+        let bday = row["birthday"].as_str().unwrap_or("").trim().to_string();
+        if name.is_empty() || super::parse_birthday(&bday).is_none() {
+            errors.push(format!("Dòng {}: cần tên + ngày sinh dd/mm[/yyyy]", i + 1)); continue;
+        }
+        let mut uid = row["uid"].as_str().unwrap_or("").to_string();
+        if uid.is_empty() {
+            let fold = crate::text::normalize::fold(&name);
+            if let Some(m) = members.iter().find(|m| crate::text::normalize::fold(m["name"].as_str().unwrap_or("")) == fold) {
+                uid = m["id"].as_str().unwrap_or("").to_string();
+            }
+        }
+        if !uid.is_empty() { matched += 1; }
+        let id = if uid.is_empty() { format!("n{}", crate::text::normalize::fold(&name).replace(' ', "_")) } else { uid.clone() };
+        let _ = s.db.with_conn(|c| c.execute(
+            "INSERT INTO bday_manual(id,name,uid,birthday,phone) VALUES(?1,?2,?3,?4,?5) ON CONFLICT(id) DO UPDATE SET name=?2,uid=?3,birthday=?4,phone=?5",
+            params![id, name, uid, bday, row["phone"].as_str().unwrap_or("")]));
+        added += 1;
+    }
+    Ok(json!({"added": added, "matched": matched, "errors": errors}))
+}
+
+pub fn manual_delete(s: &Session, id: &str) -> Result<()> {
+    ensure_manual(s);
+    s.db.with_conn(|c| c.execute("DELETE FROM bday_manual WHERE id=?1", [id]))?;
+    Ok(())
 }
 
 fn batch_status(s: &Session, day: &str) -> Option<String> {
@@ -124,7 +214,7 @@ pub fn create_batch(s: &Session, day: NaiveDate, now: i64, cfg: &Value) -> Resul
 }
 
 /// Periodic: create reminder batches, enqueue approved ones at send time, expire late ones.
-pub fn tick(s: &Session, now: i64) {
+pub fn tick(s: &std::sync::Arc<Session>, now: i64) {
     let cfg = config(s);
     if !cfg["enabled"].as_bool().unwrap_or(false) {
         // Birthday heads-up even when auto-greeting (CMSN) is off: once a day
@@ -157,6 +247,7 @@ pub fn tick(s: &Session, now: i64) {
         return;
     }
     let _ = s.db.kv_set("bday_tick", &now.to_string());
+    remind_tick(s, now, &cfg);
     let lead = cfg["leadHours"].as_i64().unwrap_or(24) * 3_600_000;
     let today = local(now).date();
     for add in 0..=3 {
@@ -191,22 +282,128 @@ pub fn tick(s: &Session, now: i64) {
     }
 }
 
-fn enqueue(s: &Session, day: &str, cfg: &Value) -> Result<i64> {
+
+/// Send the composed greeting (images + rich text) to one conversation.
+/// `tag_uid` Some = group post tagging that person; None = private message.
+fn send_greeting(s: &std::sync::Arc<Session>, conv: &str, name: &str, tag_uid: Option<&str>, cfg: &Value) -> Result<()> {
+    let tid = cfg["templateId"].as_str().unwrap_or("");
+    let custom = cfg["groupText"].as_str().unwrap_or("").trim().to_string();
+    let body_tpl = if !custom.is_empty() { custom } else {
+        let tpl = s.db.with_db(|c| store::template(c, tid)).ok().flatten();
+        tpl.as_ref().and_then(|x| x["body"].as_str()).unwrap_or("Chúc mừng sinh nhật {ten}!").to_string()
+    };
+    if let Some(imgs) = cfg["groupImages"].as_array() {
+        let mut items = Vec::new();
+        for im in imgs {
+            if let Some(p) = im["path"].as_str() {
+                if let Ok(bytes) = std::fs::read(p) {
+                    if let Ok(st) = crate::media::store_image_q(&s.db, conv, &bytes, true) {
+                        items.push(json!({"id": st.id, "w": st.width, "h": st.height, "size": st.size}));
+                    }
+                }
+            }
+        }
+        if !items.is_empty() {
+            let _ = s.send(conv, crate::protocol::kind::IMAGE, String::new(), Value::Null, None, json!({"items": items}), None, None);
+        }
+    }
+    let spans_in: Vec<crate::text::format::Span> = serde_json::from_value(cfg["groupFmt"].clone()).unwrap_or_default();
+    let (mut text, mut spans) = super::render_rich(&body_tpl, &spans_in, name, "", crate::util::now_ms());
+    let mut fmt_arr: Vec<Value> = Vec::new();
+    if let Some(uid) = tag_uid {
+        let tag = format!("@{}", name);
+        let (tag_start, tag_len) = if let Some(pos) = text.find("{tag}") {
+            let start16 = text[..pos].encode_utf16().count();
+            let delta = tag.encode_utf16().count() as isize - 5;
+            for sp in spans.iter_mut() {
+                if sp.s >= start16 + 5 { sp.s = (sp.s as isize + delta) as usize; }
+                if sp.e >= start16 + 5 { sp.e = (sp.e as isize + delta) as usize; }
+            }
+            text = text.replace("{tag}", &tag);
+            (start16, tag.encode_utf16().count())
+        } else {
+            let shift = tag.encode_utf16().count() + 1;
+            for sp in spans.iter_mut() { sp.s += shift; sp.e += shift; }
+            text = format!("{} {}", tag, text);
+            (0, tag.encode_utf16().count())
+        };
+        fmt_arr.push(json!({"s": tag_start, "e": tag_start + tag_len, "t": "mention", "v": uid}));
+    } else {
+        // Private: {tag} becomes the person's name, no mention.
+        if let Some(pos) = text.find("{tag}") {
+            let start16 = text[..pos].encode_utf16().count();
+            let delta = name.encode_utf16().count() as isize - 5;
+            for sp in spans.iter_mut() {
+                if sp.s >= start16 + 5 { sp.s = (sp.s as isize + delta) as usize; }
+                if sp.e >= start16 + 5 { sp.e = (sp.e as isize + delta) as usize; }
+            }
+            text = text.replace("{tag}", name);
+        }
+    }
+    for sp in &spans { fmt_arr.push(json!({"s": sp.s, "e": sp.e, "t": sp.t, "v": sp.v})); }
+    s.send_rich(conv, &text, Value::Array(fmt_arr), None)?;
+    Ok(())
+}
+
+fn enqueue(s: &std::sync::Arc<Session>, day: &str, cfg: &Value) -> Result<i64> {
     let tid = cfg["templateId"].as_str().unwrap_or("").to_string();
+    let group = cfg["groupConv"].as_str().unwrap_or("").to_string();
+    let report_conv = cfg["reportConv"].as_str().unwrap_or("").to_string();
     let items: Vec<(Option<String>, String, String)> = s.db.with_db(|c| {
         let mut st = c.prepare("SELECT person_id, conv, name FROM crm_bday_items WHERE day=?1 AND include=1 AND conv IS NOT NULL")?;
         let v = st.query_map([day], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.filter_map(|r| r.ok()).collect();
         Ok(v)
     })?;
     let mut n = 0;
+    let mut done: Vec<String> = Vec::new();
+    let mut skipped: Vec<String> = Vec::new();
     for (person, conv, name) in items {
         if s.db.with_conn(|c| store::birthday_sent(c, &conv, day)) {
             continue;
         }
-        let t = Target { conv, person, name };
-        if super::push(s, JOB, day, &t, "birthday", Some(&tid), day)? {
-            n += 1;
+        let mut sent_any = false;
+        if group.starts_with("g_") {
+            let uid = conv.strip_prefix("u_").unwrap_or("").to_string();
+            let member = !uid.is_empty() && s.db.conv_members(&group).iter().any(|m| m["id"].as_str() == Some(uid.as_str()));
+            if !member {
+                skipped.push(format!("{} (không có trong nhóm chúc)", name));
+            } else {
+                match send_greeting(s, &group, &name, Some(&uid), cfg) {
+                    Ok(_) => { sent_any = true; }
+                    Err(e) => skipped.push(format!("{} nhóm ({})", name, crate::util::safe_err(&e.to_string()))),
+                }
+            }
         }
+        let want_private = cfg["sendPrivate"].as_bool().unwrap_or(true) || !group.starts_with("g_");
+        if want_private {
+            if cfg["groupText"].as_str().unwrap_or("").trim().is_empty() && !group.starts_with("g_") {
+                let t = Target { conv: conv.clone(), person: person.clone(), name: name.clone() };
+                if super::push(s, JOB, day, &t, "birthday", Some(&tid), day)? { sent_any = true; }
+            } else {
+                match send_greeting(s, &conv, &name, None, cfg) {
+                    Ok(_) => { sent_any = true; }
+                    Err(e) => skipped.push(format!("{} riêng ({})", name, crate::util::safe_err(&e.to_string()))),
+                }
+            }
+        }
+        if sent_any { n += 1; done.push(name); }
+    }
+    // Auto-report into the designated group after sending.
+    if report_conv.starts_with("g_") && (!done.is_empty() || !skipped.is_empty()) {
+        let time = cfg["time"].as_str().unwrap_or("");
+        let custom = cfg["reportText"].as_str().unwrap_or("").trim().to_string();
+        let text = if !custom.is_empty() {
+            custom.replace("{ngay}", day).replace("{gio}", time)
+                .replace("{danh_sach}", &done.join(", "))
+                .replace("{chua_gui}", &skipped.join(", "))
+                .replace("{so_luong}", &done.len().to_string())
+        } else {
+            let mut lines = vec![format!("🎂 Báo cáo chúc sinh nhật {} ({}):", day, time)];
+            if !done.is_empty() { lines.push(format!("✅ Đã gửi chúc: {}", done.join(", "))); }
+            if !skipped.is_empty() { lines.push(format!("⚠️ Chưa gửi: {}", skipped.join(", "))); }
+            lines.join("\n")
+        };
+        let _ = s.send_text(&report_conv, &text, None);
     }
     Ok(n)
 }
@@ -242,7 +439,7 @@ pub fn batches(s: &Session) -> Result<Vec<Value>> {
 }
 
 /// Owner approves a batch; `include` lists the item keys to send to.
-pub fn approve(s: &Session, day: &str, include: Option<&[String]>) -> Result<()> {
+pub fn approve(s: &std::sync::Arc<Session>, day: &str, include: Option<&[String]>) -> Result<()> {
     let cfg = config(s);
     if s.db.with_db(|c| store::template(c, cfg["templateId"].as_str().unwrap_or("")))?.is_none() {
         return Err(anyhow!("Chưa chọn mẫu tin chúc mừng sinh nhật"));
@@ -312,4 +509,92 @@ pub fn send_one(s: &Session, key: &str, template_id: Option<&str>) -> Result<()>
     let t = Target { conv, person: p["personId"].as_str().map(String::from), name: p["name"].as_str().unwrap_or("").to_string() };
     super::push(s, JOB, &format!("manual-{}", now), &t, "birthday", Some(&tid), &day)?;
     Ok(())
+}
+
+/// Parse "7d,3d,1d,12h,3h" into millisecond offsets before the birthday send time.
+fn parse_offsets(raw: &str) -> Vec<(String, i64)> {
+    raw.split(',').filter_map(|p| {
+        let p = p.trim().to_lowercase();
+        if p.is_empty() { return None; }
+        let (num, unit) = p.split_at(p.len() - 1);
+        let n: i64 = num.trim().parse().ok()?;
+        let ms = match unit { "d" => n * 86_400_000, "h" => n * 3_600_000, "m" => n * 60_000, _ => return None };
+        Some((p, ms))
+    }).collect()
+}
+
+/// Remind a chosen group/person before birthdays, at each configured offset (repeatable).
+fn remind_tick(s: &std::sync::Arc<Session>, now: i64, cfg: &Value) {
+    let conv = cfg["remindConv"].as_str().unwrap_or("");
+    if conv.is_empty() { return; }
+    let offsets = parse_offsets(cfg["remindOffsets"].as_str().unwrap_or("1d"));
+    if offsets.is_empty() { return; }
+    let today = local(now).date();
+    for add in 0..=31i64 {
+        let day = today + CDuration::days(add);
+        let at = send_at(cfg, day);
+        for (label, off) in &offsets {
+            let due = at - off;
+            if now < due || now > due + super::LATE_GRACE_MS { continue; }
+            let key = format!("bday_remind_{}_{}", day.format("%Y-%m-%d"), label);
+            if s.db.kv_get(&key).is_some() { continue; }
+            let people = match people_on(s, day) { Ok(p) if !p.is_empty() => p, _ => continue };
+            let _ = s.db.kv_set(&key, &now.to_string());
+            let names: Vec<String> = people.iter().map(|p| p["name"].as_str().unwrap_or("").to_string()).collect();
+            let when = if *off >= 86_400_000 { format!("{} ngày nữa", off / 86_400_000) }
+                else if *off >= 3_600_000 { format!("{} giờ nữa", off / 3_600_000) }
+                else { format!("{} phút nữa", off / 60_000) };
+            let custom = cfg["remindText"].as_str().unwrap_or("").trim().to_string();
+            let text = if !custom.is_empty() {
+                custom.replace("{danh_sach}", &names.join(", ")).replace("{ngay}", &day.format("%d/%m/%Y").to_string())
+                    .replace("{con_lai}", &when).replace("{so_luong}", &names.len().to_string())
+                    .replace("{gio}", cfg["time"].as_str().unwrap_or(""))
+            } else {
+                format!("🔔 Nhắc sinh nhật: {} ({}) có {} người: {}. App sẽ tự chúc lúc {} ngày đó.",
+                    day.format("%d/%m/%Y"), when, names.len(), names.join(", "), cfg["time"].as_str().unwrap_or(""))
+            };
+            let _ = s.send_text(conv, &text, None);
+        }
+    }
+}
+
+/// Everyone with a birthday in the next `days` days — the one-time setup preview.
+pub fn upcoming(s: &Session, days: i64) -> Result<Value> {
+    let today = local(crate::util::now_ms()).date();
+    let mut out = Vec::new();
+    for add in 0..days {
+        let day = today + CDuration::days(add);
+        if let Ok(people) = people_on(s, day) {
+            for p in people {
+                out.push(json!({"day": day.format("%d/%m/%Y").to_string(), "inDays": add, "name": p["name"]}));
+            }
+        }
+    }
+    Ok(json!(out))
+}
+
+/// Nhập Excel/CSV sinh nhật: cột Tên | Ngày sinh | SĐT (tiêu đề tự nhận, không có tiêu đề thì theo thứ tự).
+pub fn manual_import_file(s: &Session, bytes: &[u8], name: &str, group: &str) -> Result<Value> {
+    let sheets = super::people::read_rows(bytes, name)?;
+    let mut rows = Vec::new();
+    for (_, sheet) in sheets {
+        for r in sheet {
+            let cells: Vec<String> = r.iter().map(|c| c.trim().to_string()).collect();
+            if cells.iter().all(|c| c.is_empty()) { continue; }
+            let joined = crate::text::normalize::fold(&cells.join(" "));
+            if joined.contains("ngay sinh") || joined.contains("ho ten") { continue; }
+            // find birthday cell
+            let bpos = cells.iter().position(|c| super::people::normalize_birthday(c).map(|b| !b.is_empty()).unwrap_or(false)
+                && c.chars().any(|ch| ch == '/' || ch == '-'));
+            let Some(bpos) = bpos else { continue };
+            let bday = super::people::normalize_birthday(&cells[bpos]).unwrap_or_default();
+            let pname = cells.iter().enumerate().find(|(i, c)| *i != bpos && !c.is_empty()
+                && c.chars().any(|ch| ch.is_alphabetic())).map(|(_, c)| c.clone()).unwrap_or_default();
+            let phone = cells.iter().find(|c| c.chars().filter(|ch| ch.is_ascii_digit()).count() >= 9
+                && !c.contains('/')).cloned().unwrap_or_default();
+            if !pname.is_empty() { rows.push(json!({"name": pname, "birthday": bday, "phone": phone})); }
+        }
+    }
+    if rows.is_empty() { return Err(anyhow!("Không thấy dòng nào có Tên + Ngày sinh trong file")); }
+    manual_save_many(s, &json!({"rows": rows, "groupConv": group}))
 }

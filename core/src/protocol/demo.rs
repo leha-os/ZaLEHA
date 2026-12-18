@@ -300,7 +300,7 @@ impl Connection for DemoConnection {
                 if let Some(t) = target {
                     if rng.gen_bool(0.3) {
                         let emoji = ["❤️", "👍", "😂", "😮"][rng.gen_range(0..4)].to_string();
-                        let _ = tx.send(ServerEvent::Reaction { msg_id: t, user_id: "peer".into(), emoji: Some(emoji) }).await;
+                        let _ = tx.send(ServerEvent::Reaction { msg_id: t, user_id: "peer".into(), emoji: Some(emoji), action_id: String::new() }).await;
                     }
                 }
             }
