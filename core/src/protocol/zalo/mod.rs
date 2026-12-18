@@ -577,6 +577,13 @@ impl Connection for ZaloConnection {
             let r = c.users_by_phones(&phones).await?;
             return Ok(json!(r.into_iter().map(|(p, u, n)| json!({"phone": p, "uid": u, "name": n})).collect::<Vec<_>>()));
         }
+        if op == "friend_requests" {
+            return Ok(json!(c.friend_requests().await?));
+        }
+        if op == "friend_accept" {
+            c.accept_friend(&vstr(a, "uid")).await?;
+            return Ok(Value::Null);
+        }
         if op == "friendreq" {
             c.send_friend_request(&vstr(a, "uid"), &vstr(a, "msg")).await?;
             return Ok(Value::Null);

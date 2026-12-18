@@ -733,7 +733,7 @@ private fun Composer(
             val q = fold(mq.second)
             val hits = members.filter { q.isEmpty() || fold(it.optString("name")).contains(q) }.take(40)
             Surface(tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth()) {
-                LazyColumn(Modifier.heightIn(max = 230.dp)) {
+                LazyColumn(Modifier.fillMaxHeight(0.92f)) {
                     if (q.isEmpty() || "tat ca".startsWith(q) || "all".startsWith(q)) item {
                         Row(Modifier.fillMaxWidth().clickable { ed.insertMention(mq.first, ed.value.selection.start, "All", "-1") }.padding(horizontal = 14.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically) {
@@ -911,7 +911,7 @@ private fun FancyFontSheet(sample: String, onDismiss: () -> Unit, onPick: (Strin
         Text("Kiểu chữ Unicode", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 20.dp))
         Text("Áp dụng cho chữ đang chọn (hoặc cả tin nếu chưa chọn). Người nhận thấy đúng kiểu này trên mọi máy.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
-        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 520.dp)) {
+        LazyColumn(Modifier.fillMaxWidth().fillMaxHeight(0.92f)) {
             item {
                 ListItem(headlineContent = { Text("Chữ thường (bỏ kiểu)") }, modifier = Modifier.clickable { onPick("plain") })
             }
@@ -1012,7 +1012,7 @@ internal fun RecalledSheet(acc: String, conv: String, onImage: (List<MediaItem>,
         when {
             l == null -> Box(Modifier.fillMaxWidth().height(140.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             l.isEmpty() -> Text("Không có tin thu hồi", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            else -> LazyColumn(Modifier.fillMaxWidth().heightIn(max = 560.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
+            else -> LazyColumn(Modifier.fillMaxWidth().fillMaxHeight(0.92f), contentPadding = PaddingValues(vertical = 8.dp)) {
                 itemsIndexed(l, key = { _, m -> m.id }) { _, m ->
                     Column(Modifier.fillMaxWidth().clickable { onJump(m.id) }.padding(vertical = 4.dp)) {
                         Text(

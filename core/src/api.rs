@@ -1032,6 +1032,7 @@ pub fn call(method: &str, a: &Value) -> Result<Value> {
         }
         "crm.bday_manual" => Ok(json!(crate::crm::birthday::manual_list(&*c.session(s(a, "acc")?)?)?)),
         "crm.bday_manual_save" => Ok(crate::crm::birthday::manual_save_many(&*c.session(s(a, "acc")?)?, a)?),
+        "crm.bday_manual_rematch" => Ok(crate::crm::birthday::manual_rematch(&*c.session(s(a, "acc")?)?)?),
         "crm.bday_manual_delete" => { crate::crm::birthday::manual_delete(&*c.session(s(a, "acc")?)?, s(a, "id")?)?; Ok(Value::Null) }
         "crm.cal_list" => Ok(crate::crm::calendar::list(&*c.session(s(a, "acc")?)?)?),
         "crm.cal_save" => Ok(crate::crm::calendar::save(&*c.session(s(a, "acc")?)?, a)?),
@@ -1052,6 +1053,11 @@ pub fn call(method: &str, a: &Value) -> Result<Value> {
             let _ = std::fs::remove_file(&path);
             Ok(crate::crm::calendar::import_file(&sess, &bytes, &so(a, "name").unwrap_or_default(), a)?)
         }
+        "crm.bday_manual_update" => { crate::crm::birthday::manual_update(&*c.session(s(a, "acc")?)?, a)?; Ok(Value::Null) }
+        "crm.friend_cfg" => Ok(crate::crm::friend::config(&*c.session(s(a, "acc")?)?)),
+        "crm.friend_cfg_save" => Ok(crate::crm::friend::save_config(&*c.session(s(a, "acc")?)?, a)?),
+        "crm.friend_run" => Ok(crate::crm::friend::run(&c.session(s(a, "acc")?)?)?),
+        "crm.friend_requests" => Ok(c.session(s(a, "acc")?)?.remote_wait("friend_requests", json!({}))?),
         "crm.bday_upcoming" => Ok(crate::crm::birthday::upcoming(&*c.session(s(a, "acc")?)?, i(a, "days", 90))?),
         "crm.bday_approve" => {
             let sess = c.session(s(a, "acc")?)?;

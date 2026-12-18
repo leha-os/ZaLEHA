@@ -8,6 +8,7 @@
 
 pub mod birthday;
 pub mod calendar;
+pub mod friend;
 pub mod people;
 pub mod relay;
 pub mod report;
@@ -115,6 +116,8 @@ pub fn compute_next(job: &Value, after: i64) -> Option<i64> {
 
 /// Fill template variables for one recipient.
 pub fn render(body: &str, name: &str, birthday: &str, now: i64) -> String {
+    let body_owned = strip_markers(body);
+    let body = body_owned.as_str();
     let today = local(now).date();
     let short = name.split_whitespace().last().unwrap_or(name);
     let age = parse_birthday(birthday).and_then(|(_, _, y)| y).map(|y| (today.year() - y).to_string()).unwrap_or_default();
@@ -128,7 +131,40 @@ pub fn render(body: &str, name: &str, birthday: &str, now: i64) -> String {
 
 /// Like `render`, for text that comes with WYSIWYG style spans (UTF-16 offsets): variables are
 /// replaced and the spans moved so they still cover the same words.
-pub fn render_rich(body: &str, spans: &[crate::text::format::Span], name: &str, birthday: &str, now: i64) -> (String, Vec<crate::text::format::Span>) {
+fn strip_markers(body: &str) -> String {
+    // Không lộ code ** __ {red:} khi gửi: bỏ dấu, giữ chữ.
+    let mut s = body.to_string();
+    for pat in ["**", "__", "~~"] { s = s.replace(pat, ""); }
+    // *đậm* _nghiêng_ ~gạch~ -> chữ
+    let re_strip = |s: &str, m: char| -> String {
+        let mut out = String::new(); let mut inside = false;
+        for c in s.chars() {
+            if c == m { inside = !inside; continue; }
+            out.push(c);
+        }
+        out
+    };
+    s = re_strip(&s, '*');
+    // {red:chữ} {big:chữ} -> chữ
+    loop {
+        let Some(a) = s.find('{') else { break };
+        let Some(b) = s[a..].find('}') else { break };
+        let inner = &s[a + 1..a + b];
+        if let Some((_, txt)) = inner.split_once(':') {
+            if ["red","blue","green","orange","big","small"].contains(&inner.split(':').next().unwrap_or("")) {
+                let txt = txt.to_string();
+                s = format!("{}{}{}", &s[..a], txt, &s[a + b + 1..]);
+                continue;
+            }
+        }
+        break;
+    }
+    s
+}
+
+pub fn render_rich(body_in: &str, spans: &[crate::text::format::Span], name: &str, birthday: &str, now: i64) -> (String, Vec<crate::text::format::Span>) {
+    let body_owned = strip_markers(body_in);
+    let body = body_owned.as_str();
     let today = local(now).date();
     let short = name.split_whitespace().last().unwrap_or(name).to_string();
     let age = parse_birthday(birthday).and_then(|(_, _, y)| y).map(|y| (today.year() - y).to_string()).unwrap_or_default();
@@ -399,6 +435,7 @@ pub fn tick(s: &Arc<Session>) {
     }
     birthday::tick(s, now);
     calendar::tick(s, now);
+    friend::tick(s, now);
     crate::pro2::drip_tick(s);
     if s.state.load(Ordering::Relaxed) != ONLINE {
         return;

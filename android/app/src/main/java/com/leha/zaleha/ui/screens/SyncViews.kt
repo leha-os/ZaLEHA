@@ -192,7 +192,7 @@ fun SyncLogSheet(vm: AppVM, acc: String, onDismiss: () -> Unit) {
         when {
             list == null -> Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             list.isEmpty() -> Text("Chưa có nhật ký", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            else -> LazyColumn(Modifier.fillMaxWidth().heightIn(max = 520.dp), contentPadding = PaddingValues(16.dp)) {
+            else -> LazyColumn(Modifier.fillMaxWidth().fillMaxHeight(0.92f), contentPadding = PaddingValues(16.dp)) {
                 items(list) { e ->
                     val ph = e.optString("phase")
                     val color = when (ph) {

@@ -113,7 +113,7 @@ internal fun ConvPickerSheet(acc: String, title: String, onDismiss: () -> Unit, 
         val qq = q.trim().lowercase()
         val list = (all ?: emptyList()).filter { qq.isEmpty() || it.optString("title").lowercase().contains(qq) }.sortedBy { if (it.optInt("kind") == 1) 0 else 1 }
         if (all != null && list.isEmpty()) Text("Chưa có nhóm. Hãy đồng bộ hoặc nhắn vào nhóm trước.", Modifier.padding(20.dp))
-        LazyColumn(Modifier.heightIn(max = 480.dp)) {
+        LazyColumn(Modifier.fillMaxHeight(0.92f)) {
             items(list, key = { it.optString("id") }) { c ->
                 Row(Modifier.fillMaxWidth().pressable(onClick = { onPick(c.optString("id"), c.optString("title")) }).padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically) {
@@ -313,7 +313,7 @@ private fun ImportResultDialog(r: JSONObject, onDismiss: () -> Unit) {
         confirmButton = { TextButton(onClick = onDismiss) { Text("Đóng") } },
         title = { Text(if (r.has("total")) "Đã nhập ${r.optInt("created") + r.optInt("updated")}/${r.optInt("total")} người" else "Kết quả khớp Zalo") },
         text = {
-            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+            Column(Modifier.fillMaxHeight(0.92f).verticalScroll(rememberScrollState())) {
                 if (r.has("total")) Text("Thêm mới ${r.optInt("created")} · Cập nhật ${r.optInt("updated")}")
                 if (r.optInt("noPhone") > 0) Text("Bỏ qua ${r.optInt("noPhone")} dòng không có SĐT", style = MaterialTheme.typography.bodySmall)
                 if (m != null) {
@@ -577,7 +577,7 @@ private fun BirthdayConfigCard(vm: AppVM, acc: String, cfg: JSONObject, template
                 Text("Tự động chúc mừng sinh nhật", fontWeight = FontWeight.SemiBold)
                 val tname = templates.firstOrNull { it.optString("id") == tid }?.optString("name")
                 Text(
-                    if (!enabled) "Đang tắt" else "Nhắc trước ${lead}h · gửi lúc $time · " + (tname ?: "chưa chọn mẫu"),
+                    if (!enabled) "Đang tắt" else "Nhắc trước ${lead}h · gửi lúc $time · " + (tname ?: "soạn câu chúc tại chỗ"),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -588,9 +588,9 @@ private fun BirthdayConfigCard(vm: AppVM, acc: String, cfg: JSONObject, template
             val tname = templates.firstOrNull { it.optString("id") == tid }?.optString("name")
             OutlinedButton(onClick = { pick = true }, Modifier.fillMaxWidth()) {
                 Icon(Icons.Outlined.Description, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
-                Text(tname?.let { "Mẫu: $it" } ?: "Chọn mẫu ảnh + lời chúc", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(tname?.let { "Mẫu: $it" } ?: "Mẫu tin (không bắt buộc — soạn câu chúc ở dưới là đủ)", maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Text("Mẫu dùng {ten} {tuoi} {ngay}; đính kèm ảnh thiệp trong tab Mẫu tin.", style = MaterialTheme.typography.bodySmall,
+            Text("Không cần mẫu: soạn câu chúc + thêm ảnh ngay bên dưới, bấm Lưu rồi Gửi ngay.", style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -697,7 +697,7 @@ private fun BirthdayConfigCard(vm: AppVM, acc: String, cfg: JSONObject, template
     if (pickGroup != 0) {
         ModalBottomSheet(onDismissRequest = { pickGroup = 0 }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
             Text(if (pickGroup == 1) "Chọn nhóm đăng chúc sinh nhật" else "Chọn nhóm nhận báo cáo", fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-            LazyColumn(Modifier.heightIn(max = 420.dp)) {
+            LazyColumn(Modifier.fillMaxHeight(0.92f)) {
                 item {
                     Row(Modifier.fillMaxWidth().clickable {
                         when (pickGroup) { 1 -> { groupConv = ""; groupTitle = "" }; 3 -> { remindConv = ""; remindTitle = "" }; else -> { reportConv = ""; reportTitle = "" } }

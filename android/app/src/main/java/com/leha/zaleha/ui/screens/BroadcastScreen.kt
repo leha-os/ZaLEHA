@@ -138,7 +138,7 @@ fun BroadcastScreen(vm: AppVM, acc: String) {
                 }
                 if (src == null) CircularProgressIndicator(Modifier.padding(16.dp))
                 // Plain column inside the scroll view, capped so huge lists stay responsive.
-                Column(Modifier.fillMaxWidth().heightIn(max = 380.dp).verticalScroll(rememberScrollState())) {
+                Column(Modifier.fillMaxWidth().fillMaxHeight(0.92f).verticalScroll(rememberScrollState())) {
                     shown.take(800).forEach { r ->
                         CheckRow(if (r.sub.isNotBlank()) "${r.title} · ${r.sub}" else r.title, r.id in pickedConvs || (tab == 0 && allFriends)) { on ->
                             if (on) pickedConvs[r.id] = r.title else pickedConvs.remove(r.id)
@@ -259,7 +259,7 @@ private fun UnicodeFontSheet(acc: String, text: String, onPick: (String) -> Unit
     ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Text("Kiểu chữ Unicode", Modifier.padding(horizontal = 20.dp), fontWeight = FontWeight.SemiBold)
         Text("Áp dụng cho đoạn đang bôi đen (hoặc cả tin). Hiển thị trên mọi máy.", Modifier.padding(horizontal = 20.dp), style = MaterialTheme.typography.bodySmall)
-        Column(Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState())) {
+        Column(Modifier.fillMaxWidth().fillMaxHeight(0.92f).verticalScroll(rememberScrollState())) {
             fonts.forEach { f ->
                 SettingRow(null, f.optString("sample"), f.optString("name"), onClick = {
                     scope.launch { runCatching { Core.call("text.fancy", jo("text" to text, "font" to f.optString("id"))) as? String }.getOrNull()?.let(onPick) }

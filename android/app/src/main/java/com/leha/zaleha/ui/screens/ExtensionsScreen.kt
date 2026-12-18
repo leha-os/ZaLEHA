@@ -167,7 +167,7 @@ private fun ConvIdsSheet(vm: AppVM, acc: String, onDismiss: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Text("Mã hội thoại — bấm để sao chép", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 20.dp))
         OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), placeholder = { Text("Tìm tên") }, singleLine = true)
-        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 480.dp)) {
+        LazyColumn(Modifier.fillMaxWidth().fillMaxHeight(0.92f)) {
             items(convs, key = { it.optString("id") }) { c ->
                 Row(Modifier.fillMaxWidth().clickable {
                     val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager

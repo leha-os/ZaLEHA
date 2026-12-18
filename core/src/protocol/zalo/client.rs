@@ -1100,6 +1100,27 @@ impl ZaloClient {
         Ok(())
     }
 
+    /// Incoming friend requests (recommendsv2, recommType=2).
+    pub async fn friend_requests(&self) -> Result<Vec<Value>> {
+        let base = format!("{}/api/friend/recommendsv2/list", self.service("friend")?);
+        let d = self.get(&base, json!({"imei": self.imei}), &[]).await?;
+        let items = d.get("recommItems").and_then(|v| v.as_array()).cloned().unwrap_or_default();
+        Ok(items.into_iter().filter_map(|it| {
+            let info = it.get("dataInfo")?;
+            if info.get("recommType").and_then(|v| v.as_i64()) != Some(2) { return None; }
+            Some(json!({"uid": info.get("userId").and_then(|v| v.as_str()).unwrap_or(""),
+                "name": info.get("displayName").and_then(|v| v.as_str()).unwrap_or(""),
+                "phone": info.get("phoneNumber").and_then(|v| v.as_str()).unwrap_or(""),
+                "msg": info.pointer("/recommInfo/message").and_then(|v| v.as_str()).unwrap_or("")}))
+        }).collect())
+    }
+
+    pub async fn accept_friend(&self, uid: &str) -> Result<()> {
+        let base = format!("{}/api/friend/accept", self.service("friend")?);
+        self.post(&base, json!({"fid": uid, "language": "vi", "imei": self.imei}), &[]).await?;
+        Ok(())
+    }
+
     /// Resolves the "noised" ids used by phone sync into real user/group ids.
     /// The endpoint answers `{data: {noised: realId}}` (one more `data` level than usual).
     /// Returns the map plus the number of chunks that failed (errors never abort the whole map).

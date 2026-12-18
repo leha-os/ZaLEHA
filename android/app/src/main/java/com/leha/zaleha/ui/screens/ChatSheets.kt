@@ -187,7 +187,7 @@ fun ForwardSheet(vm: AppVM, srcAcc: String, m: Msg, onDismiss: () -> Unit) {
             }
         }
         Text("2. Chọn hội thoại", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 20.dp))
-        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
+        LazyColumn(Modifier.fillMaxWidth().fillMaxHeight(0.92f)) {
             items(convs, key = { it.id }) { c ->
                 Row(
                     Modifier.fillMaxWidth().clickable(enabled = !sending) {

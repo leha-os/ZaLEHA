@@ -833,7 +833,7 @@ fun ReactionsSheet(acc: String, m: Msg, onUser: ((String) -> Unit)? = null, onDi
             m.reactions.forEach { r -> FilterChip(tab == r.emoji, { tab = r.emoji }, { Text("${r.emoji} ${r.count}") }) }
         }
         if (all == null) Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-        else Column(Modifier.fillMaxWidth().heightIn(max = 460.dp).verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+        else Column(Modifier.fillMaxWidth().fillMaxHeight(0.92f).verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
             val shown = all.filter { tab.isEmpty() || it.optString("emoji") == tab }
             if (shown.isEmpty()) Text("Chưa rõ ai đã thả (Zalo chỉ gửi chi tiết cảm xúc mới).", Modifier.padding(20.dp), style = MaterialTheme.typography.bodySmall)
             shown.forEach { r ->

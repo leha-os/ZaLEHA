@@ -68,12 +68,12 @@ internal fun CrmRefresh(acc: String, key: Any? = null, load: suspend () -> Unit)
 
 // ---------------------------------------------------------------- hub
 
-private val CRM_TABS = listOf("Khách hàng", "Sinh nhật", "Lịch cá nhân", "Trực nick", "Lịch gửi", "Mẫu tin", "Nhật ký")
+private val CRM_TABS = listOf("Hội viên & nhân sự", "Sinh nhật", "Lịch cá nhân", "Kết bạn", "Trực nick", "Lịch gửi", "Mẫu tin", "Nhật ký")
 
 @Composable
 fun CrmScreen(vm: AppVM, acc: String, initialTab: String? = null) {
     var tab by rememberSaveable(initialTab) {
-        mutableIntStateOf(when (initialTab) { "birthday" -> 1; "calendar" -> 2; "relay" -> 3; "jobs" -> 4; "templates" -> 5; "log" -> 6; else -> 0 })
+        mutableIntStateOf(when (initialTab) { "birthday" -> 1; "calendar" -> 2; "friends" -> 3; "relay" -> 4; "jobs" -> 5; "templates" -> 6; "log" -> 7; else -> 0 })
     }
     Column(Modifier.fillMaxSize()) {
         SimpleTopBar("Công cụ", { vm.pop() })
@@ -85,9 +85,10 @@ fun CrmScreen(vm: AppVM, acc: String, initialTab: String? = null) {
                 0 -> CustomersTab(vm, acc)
                 1 -> BirthdaysTab(vm, acc)
                 2 -> CalendarTab(vm, acc)
-                3 -> RelayTab(vm, acc)
-                4 -> JobsTab(vm, acc)
-                5 -> TemplatesTab(vm, acc)
+                3 -> FriendAutoTab(vm, acc)
+                4 -> RelayTab(vm, acc)
+                5 -> JobsTab(vm, acc)
+                6 -> TemplatesTab(vm, acc)
                 else -> LogTab(vm, acc)
             }
         }
@@ -307,7 +308,7 @@ fun TemplateEditorScreen(vm: AppVM, acc: String, id: String?) {
                 visualTransformation = com.leha.zaleha.ui.components.MarkupHighlight(
                     MaterialTheme.colorScheme.outline, MaterialTheme.colorScheme.primary,
                 ),
-                supportingText = { Text("*đậm* _nghiêng_ __gạch chân__ ~gạch ngang~ {red:màu} {big:lớn} · dòng --- tách thành nhiều tin") },
+                supportingText = { Text("Bôi đen chữ rồi bấm B/I/U/màu ở trên · {ten} = tên người nhận") },
             )
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
                 listOf("{ten}" to "Tên", "{ten_day_du}" to "Họ tên", "{tuoi}" to "Tuổi", "{sinh_nhat}" to "Ngày sinh", "{ngay}" to "Hôm nay").forEach { (v, l) ->
@@ -569,7 +570,7 @@ internal fun TemplatePickerSheet(acc: String, onDismiss: () -> Unit, onPick: (JS
         Text("Chọn mẫu tin", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 20.dp))
         val l = list
         if (l != null && l.isEmpty()) Text("Chưa có mẫu. Tạo ở tab Mẫu tin.", Modifier.padding(20.dp))
-        LazyColumn(Modifier.heightIn(max = 480.dp)) {
+        LazyColumn(Modifier.fillMaxHeight(0.92f)) {
             items(l ?: emptyList(), key = { it.optString("id") }) { t ->
                 Column(Modifier.fillMaxWidth().pressable(onClick = { onPick(t) }).padding(horizontal = 20.dp, vertical = 10.dp)) {
                     Text(t.optString("name"), fontWeight = FontWeight.Medium)
@@ -600,13 +601,13 @@ private fun RecipientPickerSheet(acc: String, contacts: MutableMap<String, Strin
         }
         OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp), singleLine = true,
             placeholder = { Text("Tìm tên") }, leadingIcon = { Icon(Icons.Outlined.Search, null) })
-        LazyColumn(Modifier.heightIn(max = 520.dp)) {
+        LazyColumn(Modifier.fillMaxHeight(0.92f)) {
             if (groups.isNotEmpty()) item { SectionTitle("Nhóm") }
             items(groups, key = { "g" + it.optString("id") }) { g ->
                 val gid = g.optString("id")
                 CheckRow(g.optString("title"), gid in convs) { on -> if (on) convs[gid] = g.optString("title") else convs.remove(gid) }
             }
-            item { SectionTitle("Khách hàng & bạn bè") }
+            item { SectionTitle("Hội viên, nhân sự & bạn bè") }
             items(people.filter { !it.isNull("conv") }, key = { "c" + it.optString("id") }) { c ->
                 val cid = c.optString("id")
                 CheckRow(c.optString("name"), cid in contacts) { on -> if (on) contacts[cid] = c.optString("name") else contacts.remove(cid) }

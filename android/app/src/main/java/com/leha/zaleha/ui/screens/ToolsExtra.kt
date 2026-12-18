@@ -53,8 +53,9 @@ internal fun ManualBdayCard(vm: AppVM, acc: String, groupConv: String) {
     var list by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var paste by remember { mutableStateOf("") }
     var show by remember { mutableStateOf(false) }
+    var editM by remember { mutableStateOf<JSONObject?>(null) }
     suspend fun load() { list = runCatching { Core.arr("crm.bday_manual", jo("acc" to acc)).map { it } }.getOrDefault(emptyList()) }
-    LaunchedEffect(acc) { load() }
+    LaunchedEffect(acc) { runCatching { Core.obj("crm.bday_manual_rematch", jo("acc" to acc)) }; load() }
     val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch {
             val (path, name) = copyToCache(ctx, uri) ?: run { vm.toast("Không đọc được file"); return@launch }
@@ -68,7 +69,7 @@ internal fun ManualBdayCard(vm: AppVM, acc: String, groupConv: String) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Sinh nhật nhập tay / Excel", fontWeight = FontWeight.SemiBold)
-                    Text("Người chưa kết bạn nhưng có trong nhóm chúc vẫn được chúc + tag tên. Đã có ${list.size} người.",
+                    Text("Quét file lưu thành lịch sinh nhật — chúc/nhắc như lịch cá nhân. Đã có ${list.size} người, khớp Zalo ${list.count { it.optString("uid").isNotEmpty() }}.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 TextButton(onClick = { show = !show }) { Text(if (show) "Thu gọn" else "Mở") }
@@ -76,8 +77,8 @@ internal fun ManualBdayCard(vm: AppVM, acc: String, groupConv: String) {
             if (show) {
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(paste, { paste = it }, Modifier.fillMaxWidth(), minLines = 3,
-                    label = { Text("Dán nhiều dòng: Tên | dd/mm/yyyy") },
-                    placeholder = { Text("Nguyễn Văn A | 15/03/1990\nTrần Thị B | 02/11") })
+                    label = { Text("Dán nhiều dòng: Tên | dd/mm (chỉ ngày/tháng)") },
+                    placeholder = { Text("Nguyễn Văn A | 15/03\nTrần Thị B | 02/11") })
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = {
                         val rows = JSONArray()
@@ -96,15 +97,23 @@ internal fun ManualBdayCard(vm: AppVM, acc: String, groupConv: String) {
                         Icon(Icons.Outlined.UploadFile, null); Spacer(Modifier.width(6.dp)); Text("Nhập Excel/CSV")
                     }
                 }
-                Text("File Excel: cột Tên | Ngày sinh | SĐT. Tên trùng thành viên nhóm chúc sẽ tự khớp để tag.",
+                OutlinedButton(onClick = {
+                    scope.launch {
+                        runCatching { Core.obj("crm.bday_manual_rematch", jo("acc" to acc)) }
+                            .onSuccess { vm.toast("Đã quét khớp ${it.optInt("matched")}/${it.optInt("total")} người"); load() }
+                            .onFailure { vm.toast(errMsg(it)) }
+                    }
+                }) { Icon(Icons.Outlined.PersonSearch, null); Spacer(Modifier.width(6.dp)); Text("Quét khớp lại với thành viên nhóm") }
+                Text("File Excel: cột Tên | Ngày sinh | SĐT. Chưa khớp vẫn đăng chúc trong nhóm theo tên, khớp rồi thì tag được.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 list.take(50).forEach { m ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(m.optString("name"), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(m.optString("birthday") + if (m.optString("uid").isEmpty()) " · chưa khớp Zalo" else " · đã khớp, tag được",
+                            Text(m.optString("birthday") + if (m.optString("uid").isEmpty()) " · chưa khớp (vẫn chúc theo tên)" else " · đã khớp, tag được",
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
+                        IconButton(onClick = { editM = m }) { Icon(Icons.Outlined.Edit, "Sửa") }
                         IconButton(onClick = {
                             scope.launch { runCatching { Core.call("crm.bday_manual_delete", jo("acc" to acc, "id" to m.optString("id"))) }; load() }
                         }) { Icon(Icons.Outlined.Delete, "Xoá") }
@@ -112,6 +121,109 @@ internal fun ManualBdayCard(vm: AppVM, acc: String, groupConv: String) {
                 }
             }
         }
+    }
+    editM?.let { m ->
+        var name by remember(m) { mutableStateOf(m.optString("name")) }
+        var bday by remember(m) { mutableStateOf(m.optString("birthday")) }
+        var phone by remember(m) { mutableStateOf(m.optString("phone")) }
+        ModalBottomSheet(onDismissRequest = { editM = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+            Column(Modifier.padding(horizontal = 20.dp)) {
+                Text("Sửa lịch sinh nhật", fontWeight = FontWeight.SemiBold)
+                OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Tên") }, singleLine = true)
+                OutlinedTextField(bday, { bday = it }, Modifier.fillMaxWidth(), label = { Text("Ngày sinh dd/mm (không lấy năm)") }, singleLine = true)
+                OutlinedTextField(phone, { phone = it }, Modifier.fillMaxWidth(), label = { Text("SĐT (nếu biết)") }, singleLine = true)
+                Button(onClick = {
+                    scope.launch {
+                        runCatching { Core.call("crm.bday_manual_update", jo("acc" to acc, "id" to m.optString("id"), "name" to name, "birthday" to bday, "phone" to phone)) }
+                            .onSuccess { vm.toast("Đã cập nhật"); editM = null; load() }.onFailure { vm.toast(errMsg(it)) }
+                    }
+                }, Modifier.fillMaxWidth()) { Text("Lưu") }
+                Spacer(Modifier.height(32.dp))
+            }
+        }
+    }
+}
+
+/** Tự động đồng ý kết bạn, tuỳ chỉnh theo nhóm / số đã biết / tất cả. */
+@Composable
+internal fun FriendAutoTab(vm: AppVM, acc: String) {
+    val scope = rememberCoroutineScope()
+    var cfg by remember { mutableStateOf<JSONObject?>(null) }
+    var pending by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var pickGroup by remember { mutableStateOf(false) }
+    suspend fun load() {
+        cfg = runCatching { Core.obj("crm.friend_cfg", jo("acc" to acc)) }.getOrNull()
+        pending = runCatching { Core.arr("crm.friend_requests", jo("acc" to acc)).map { it } }.getOrDefault(emptyList())
+    }
+    LaunchedEffect(acc) { load() }
+    fun save(patch: JSONObject) {
+        val c = cfg ?: return
+        patch.keys().forEach { k -> c.put(k, patch.get(k)) }
+        cfg = JSONObject(c.toString())
+        scope.launch { runCatching { Core.obj("crm.friend_cfg_save", jo("acc" to acc).apply { patch.keys().forEach { k -> put(k, patch.get(k)) } }) }
+            .onFailure { vm.toast(errMsg(it)) } }
+    }
+    val c = cfg
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
+        item {
+            Text("Có lời mời kết bạn tới, app tự xác nhận theo điều kiện bạn bật. Kiểm tra mỗi 5 phút.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp))
+        }
+        if (c != null) {
+            item { SwitchRow(Icons.Outlined.HowToReg, "Tự động đồng ý kết bạn", "Bật/tắt toàn bộ", c.optBoolean("enabled")) { save(jo("enabled" to it)) } }
+            item { SwitchRow(Icons.Outlined.Groups, "Bạn cùng nhóm", "Người đó có trong nhóm bạn chọn (chưa chọn = mọi nhóm)", c.optBoolean("sameGroup")) { save(jo("sameGroup" to it)) } }
+            item {
+                val groups = c.optJSONArray("groups")?.let { a -> List(a.length()) { a.getJSONObject(it) } } ?: emptyList()
+                Column(Modifier.padding(horizontal = 20.dp)) {
+                    groups.forEach { g ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(g.optString("title"), Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            IconButton(onClick = {
+                                save(jo("groups" to JSONArray(groups.filter { it.optString("id") != g.optString("id") })))
+                            }) { Icon(Icons.Outlined.Delete, "Bỏ nhóm") }
+                        }
+                    }
+                    OutlinedButton(onClick = { pickGroup = true }) { Icon(Icons.Outlined.Add, null); Spacer(Modifier.width(6.dp)); Text("Thêm nhóm được tự xác nhận") }
+                }
+            }
+            item { SwitchRow(Icons.Outlined.Phone, "Số điện thoại đã biết trước", "Số đó đã có trong danh bạ/khách hàng của bạn", c.optBoolean("knownPhone")) { save(jo("knownPhone" to it)) } }
+            item { SwitchRow(Icons.Outlined.Cake, "Người trong lịch sinh nhật", "Đã khớp Zalo hoặc trùng SĐT trong lịch sinh nhật", c.optBoolean("inBirthday")) { save(jo("inBirthday" to it)) } }
+            item { SwitchRow(Icons.Outlined.People, "Tất cả mọi người", "Ai gửi lời mời cũng tự đồng ý", c.optBoolean("all")) { save(jo("all" to it)) } }
+            item {
+                Button(onClick = {
+                    scope.launch {
+                        runCatching { Core.obj("crm.friend_run", jo("acc" to acc)) }
+                            .onSuccess { vm.toast("Đang chờ ${it.optInt("pending")} · đã đồng ý ${it.optJSONArray("accepted")?.length() ?: 0}"); load() }
+                            .onFailure { vm.toast(errMsg(it)) }
+                    }
+                }, Modifier.fillMaxWidth().padding(horizontal = 20.dp)) { Text("Quét & đồng ý ngay") }
+            }
+            item { SectionTitle("Lời mời đang chờ (${pending.size})") }
+            items(pending, key = { it.optString("uid") }) { r ->
+                Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(r.optString("name"), fontWeight = FontWeight.SemiBold)
+                        Text(listOf(r.optString("phone"), r.optString("msg")).filter { it.isNotEmpty() }.joinToString(" · "),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            val log = c.optJSONArray("log")?.let { a -> List(a.length()) { a.getJSONObject(it) } } ?: emptyList()
+            if (log.isNotEmpty()) {
+                item { SectionTitle("Đã tự đồng ý gần đây") }
+                items(log.reversed().take(20), key = { it.optString("uid") + it.optLong("at") }) { r ->
+                    Text("🤝 ${r.optString("name")} · ${r.optString("why")}",
+                        Modifier.padding(horizontal = 20.dp, vertical = 3.dp), style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+    }
+    if (pickGroup) ConvPickerSheet(acc, "Chọn nhóm", { pickGroup = false }) { id, title ->
+        val groups = cfg?.optJSONArray("groups")?.let { a -> List(a.length()) { a.getJSONObject(it) } } ?: emptyList()
+        if (id.startsWith("g_")) save(jo("groups" to JSONArray(groups + jo("id" to id, "title" to title))))
+        else vm.toast("Hãy chọn một nhóm")
+        pickGroup = false
     }
 }
 

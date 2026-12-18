@@ -163,7 +163,7 @@ fun CardPickerSheet(vm: AppVM, acc: String, conv: String, onDismiss: () -> Unit)
         OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), singleLine = true,
             placeholder = { Text("Tìm bạn bè") }, leadingIcon = { Icon(Icons.Outlined.Search, null) })
         if (sending) LinearProgressIndicator(Modifier.fillMaxWidth())
-        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 460.dp)) {
+        LazyColumn(Modifier.fillMaxWidth().fillMaxHeight(0.92f)) {
             items(list, key = { it.optString("id") }) { f ->
                 ListItem(
                     leadingContent = { Avatar(f.optString("name"), f.optString("id"), 40.dp, url = f.optString("avatar"), acc = acc) },
@@ -289,7 +289,7 @@ fun QuickMessagesSheet(acc: String, onPick: (String) -> Unit, onDismiss: () -> U
         }
         if (list.isEmpty() && !adding) Text("Chưa có tin nhắn nhanh. Bấm + Thêm để lưu câu hay dùng.", Modifier.padding(20.dp),
             color = MaterialTheme.colorScheme.onSurfaceVariant)
-        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
+        LazyColumn(Modifier.fillMaxWidth().fillMaxHeight(0.92f)) {
             items(list.size) { i ->
                 val q = list[i]
                 ListItem(

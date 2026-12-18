@@ -304,7 +304,7 @@ fun QuickRepliesScreen(vm: AppVM, acc: String) {
                 OutlinedTextField(key, { key = it.filter { ch -> !ch.isWhitespace() }.take(20) }, Modifier.fillMaxWidth().padding(top = 8.dp), singleLine = true,
                     label = { Text("Từ gọi (không dấu cách)") }, prefix = { Text(c?.str("trigger") ?: "/") })
                 OutlinedTextField(text, { text = it.take(2000) }, Modifier.fillMaxWidth().heightIn(min = 120.dp).padding(top = 8.dp), label = { Text("Nội dung") },
-                    supportingText = { Text("*đậm* {red:màu} {big:to} · {ten} {gio} {ngay} {chao}…") })
+                    supportingText = { Text("{ten} tên · {gio} giờ · {ngay} ngày · {chao} lời chào") })
                 Button({ list[i] = jo("key" to key, "text" to text); edit = null }, Modifier.fillMaxWidth().padding(top = 8.dp).height(48.dp), enabled = text.isNotBlank()) { Text("Xong") }
             }
         }
@@ -583,7 +583,7 @@ fun ConvSummarySheet(acc: String, conv: String, title: String, onDismiss: () -> 
             if (t == null) Row(verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)); Text("Gemini đang đọc…")
             } else {
-                Text(t, Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()), style = MaterialTheme.typography.bodyMedium)
+                Text(t, Modifier.fillMaxHeight(0.92f).verticalScroll(rememberScrollState()), style = MaterialTheme.typography.bodyMedium)
                 TextButton({
                     val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                     cm.setPrimaryClip(android.content.ClipData.newPlainText("tóm tắt", t))
@@ -613,7 +613,7 @@ fun QuickPopup(acc: String, conv: String, typed: String, onPick: (String) -> Uni
     if (hits.isEmpty()) return
     val scope = rememberCoroutineScope()
     Surface(tonalElevation = 3.dp, shadowElevation = 4.dp, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
-        LazyColumn(Modifier.heightIn(max = 240.dp)) {
+        LazyColumn(Modifier.fillMaxHeight(0.92f)) {
             items(hits) { h ->
                 Column(Modifier.fillMaxWidth().pressable(onClick = {
                     scope.launch {

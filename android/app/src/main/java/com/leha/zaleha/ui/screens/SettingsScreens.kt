@@ -106,7 +106,7 @@ fun SettingsScreen(vm: AppVM) {
             ZaloCallAccessCard()
             if (acc != null) {
                 SectionTitle("Công cụ")
-                SettingRow(Icons.Outlined.Build, "Công cụ", "Sinh nhật, lịch cá nhân, khách hàng, gửi hàng loạt, tiện ích", onClick = { vm.push(Screen.ToolsHub(acc.id)) })
+                SettingRow(Icons.Outlined.Build, "Công cụ", "Chăm sóc hội viên CLB & nhân sự: sinh nhật, lịch, kết bạn", onClick = { vm.push(Screen.ToolsHub(acc.id)) })
             }
             SectionTitle("Dữ liệu")
             SettingRow(Icons.Outlined.Backup, "Sao lưu & chuyển máy", "Sao lưu, xuất Excel, chuyển điện thoại", onClick = { vm.push(Screen.Backup) })
@@ -134,7 +134,7 @@ fun SettingsScreen(vm: AppVM) {
 @Composable
 fun CrmHubScreen(vm: AppVM, acc: String) {
     val modules = listOf(
-        Triple("customers", "Khách hàng", "Danh sách khách, nhập/xuất Excel") to Icons.Outlined.Groups,
+        Triple("customers", "Hội viên & nhân sự", "Danh sách hội viên CLB, nhân sự công ty") to Icons.Outlined.Groups,
         Triple("birthday", "Sinh nhật", "Khách sắp sinh nhật, gửi lời chúc") to Icons.Outlined.Cake,
         Triple("relay", "Trực nick", "Chuyển tin về nhóm chung") to Icons.Outlined.SupportAgent,
         Triple("jobs", "Lịch gửi", "Gửi tin theo lịch hẹn") to Icons.Outlined.Schedule,
@@ -174,7 +174,8 @@ fun ToolsHubScreen(vm: AppVM, acc: String) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             SettingRow(Icons.Outlined.Cake, "Sinh nhật", "Tự chúc, nhập tay/Excel, tag trong nhóm", onClick = { vm.push(Screen.Crm(acc, "birthday")) })
             SettingRow(Icons.Outlined.CalendarMonth, "Lịch cá nhân", "Việc riêng, nhắc 1 ngày + 3 giờ, set cả năm", onClick = { vm.push(Screen.Crm(acc, "calendar")) })
-            SettingRow(Icons.Outlined.Groups, "Khách hàng", "Danh sách khách, nhập/xuất Excel", onClick = { vm.push(Screen.Crm(acc, "customers")) })
+            SettingRow(Icons.Outlined.HowToReg, "Tự động đồng ý kết bạn", "Theo nhóm, số đã biết, hoặc tất cả", onClick = { vm.push(Screen.Crm(acc, "friends")) })
+            SettingRow(Icons.Outlined.Groups, "Hội viên & nhân sự", "Danh sách hội viên CLB, nhân sự công ty", onClick = { vm.push(Screen.Crm(acc, "customers")) })
             SettingRow(Icons.Outlined.Schedule, "Lịch gửi", "Gửi tin theo lịch hẹn", onClick = { vm.push(Screen.Crm(acc, "jobs")) })
             SettingRow(Icons.Outlined.Description, "Mẫu tin", "Mẫu lời chúc và tin nhắn", onClick = { vm.push(Screen.Crm(acc, "templates")) })
             SettingRow(Icons.Outlined.SupportAgent, "Trực nick", "Chuyển tin về nhóm chung", onClick = { vm.push(Screen.Crm(acc, "relay")) })
@@ -184,9 +185,8 @@ fun ToolsHubScreen(vm: AppVM, acc: String) {
             SettingRow(Icons.Outlined.Bolt, "Mẫu trả lời nhanh", "Gõ / để chèn mẫu có sẵn", onClick = { vm.push(Screen.QuickReplies(acc)) })
             SettingRow(Icons.Outlined.Alarm, "Nhắc việc", "Nhắc gọi lại, nhắc hẹn từ tin nhắn", onClick = { vm.push(Screen.Reminders(acc)) })
             SettingRow(Icons.Outlined.Campaign, "Gửi hàng loạt", "Gửi một tin tới nhiều người, hẹn giờ", onClick = { vm.push(Screen.Broadcast(acc)) })
-            SettingRow(Icons.Outlined.FilterAlt, "Phễu khách", "Khách theo giai đoạn bán hàng", onClick = { vm.push(Screen.Pipeline(acc)) })
             SettingRow(Icons.Outlined.PersonAddAlt, "Kết bạn hàng loạt", "Từ danh sách số điện thoại hoặc nhóm", onClick = { vm.push(Screen.BulkFriend(acc)) })
-            SettingRow(Icons.Outlined.HourglassBottom, "Khách chưa trả lời", "Tin chờ quá 24 giờ, mọi tài khoản", onClick = { vm.push(Screen.Unanswered) })
+            SettingRow(Icons.Outlined.HourglassBottom, "Hội viên chưa trả lời", "Tin chờ quá 24 giờ, mọi tài khoản", onClick = { vm.push(Screen.Unanswered) })
             SettingRow(Icons.Outlined.PersonSearch, "Lọc bạn ít tương tác", "Bạn lâu không nhắn tin", onClick = { vm.push(Screen.Friends(acc)) })
             SettingRow(Icons.Outlined.Extension, "Tiện ích & script", "Tự trả lời theo từ khoá và tiện ích khác", onClick = { vm.push(Screen.Extensions(acc)) })
             Spacer(Modifier.height(32.dp))

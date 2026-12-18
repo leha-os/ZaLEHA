@@ -101,6 +101,9 @@ fn ensure_manual(s: &Session) {
 
 pub fn manual_list(s: &Session) -> Result<Vec<Value>> {
     ensure_manual(s);
+    // Bỏ năm khỏi dữ liệu cũ: chỉ giữ dd/mm.
+    let _ = s.db.with_conn(|c| c.execute(
+        "UPDATE bday_manual SET birthday=substr(birthday,1,5) WHERE length(birthday)>5", []));
     s.db.with_conn(|c| {
         let mut st = c.prepare("SELECT id,name,uid,birthday,phone FROM bday_manual ORDER BY name")?;
         let v = st.query_map([], |r| Ok(json!({"id": r.get::<_,String>(0)?, "name": r.get::<_,String>(1)?,
@@ -119,7 +122,9 @@ pub fn manual_save_many(s: &Session, a: &Value) -> Result<Value> {
     let mut added = 0; let mut matched = 0; let mut errors = Vec::new();
     for (i, row) in a["rows"].as_array().cloned().unwrap_or_default().iter().enumerate() {
         let name = row["name"].as_str().unwrap_or("").trim().to_string();
-        let bday = row["birthday"].as_str().unwrap_or("").trim().to_string();
+        let bday_raw = row["birthday"].as_str().unwrap_or("").trim().to_string();
+        // Chỉ lấy ngày/tháng, bỏ năm.
+        let bday = super::parse_birthday(&bday_raw).map(|(d, m, _)| format!("{:02}/{:02}", d, m)).unwrap_or(bday_raw);
         if name.is_empty() || super::parse_birthday(&bday).is_none() {
             errors.push(format!("Dòng {}: cần tên + ngày sinh dd/mm[/yyyy]", i + 1)); continue;
         }
@@ -171,7 +176,7 @@ pub fn create_batch(s: &Session, day: NaiveDate, now: i64, cfg: &Value) -> Resul
     if let Some(st) = batch_status(s, &key) {
         // A batch created before contacts/birthdays finished syncing was locked
         // as "empty" for the whole day. Re-check: if people exist now, rebuild.
-        if st != "empty" || people_on(s, day)?.is_empty() {
+        if (st != "empty" && st != "pending") || people_on(s, day)?.is_empty() {
             return Ok(());
         }
         let _ = s.db.with_conn(|c| {
@@ -187,10 +192,10 @@ pub fn create_batch(s: &Session, day: NaiveDate, now: i64, cfg: &Value) -> Resul
         tx.execute("INSERT OR IGNORE INTO crm_bday_batch(day,status,created) VALUES(?1,?2,?3)", params![key, status, now])?;
         for p in &people {
             let conv = p["conv"].as_str();
-            let reason = if conv.is_none() { "Chưa khớp Zalo" } else { "" };
+            let reason = if conv.is_none() { "Chưa khớp Zalo — vẫn chúc trong nhóm theo tên" } else { "" };
             tx.execute(
                 "INSERT OR IGNORE INTO crm_bday_items(day,key,person_id,conv,name,include,reason) VALUES(?1,?2,?3,?4,?5,?6,?7)",
-                params![key, p["key"].as_str().unwrap_or(""), p["personId"].as_str(), conv, p["name"].as_str().unwrap_or(""), conv.is_some() as i64, reason],
+                params![key, p["key"].as_str().unwrap_or(""), p["personId"].as_str(), conv, p["name"].as_str().unwrap_or(""), 1i64, reason],
             )?;
         }
         tx.commit()?;
@@ -294,9 +299,17 @@ fn send_greeting(s: &std::sync::Arc<Session>, conv: &str, name: &str, tag_uid: O
     };
     if let Some(imgs) = cfg["groupImages"].as_array() {
         let mut items = Vec::new();
+        let mut seen: Vec<u64> = Vec::new();
         for im in imgs {
             if let Some(p) = im["path"].as_str() {
                 if let Ok(bytes) = std::fs::read(p) {
+                    // Bỏ ảnh trùng nội dung (cùng file thêm 2 lần).
+                    use std::collections::hash_map::DefaultHasher;
+                    use std::hash::{Hash, Hasher};
+                    let mut h = DefaultHasher::new(); bytes.hash(&mut h);
+                    let key = h.finish();
+                    if seen.contains(&key) { continue; }
+                    seen.push(key);
                     if let Ok(st) = crate::media::store_image_q(&s.db, conv, &bytes, true) {
                         items.push(json!({"id": st.id, "w": st.width, "h": st.height, "size": st.size}));
                     }
@@ -349,23 +362,34 @@ fn enqueue(s: &std::sync::Arc<Session>, day: &str, cfg: &Value) -> Result<i64> {
     let tid = cfg["templateId"].as_str().unwrap_or("").to_string();
     let group = cfg["groupConv"].as_str().unwrap_or("").to_string();
     let report_conv = cfg["reportConv"].as_str().unwrap_or("").to_string();
-    let items: Vec<(Option<String>, String, String)> = s.db.with_db(|c| {
-        let mut st = c.prepare("SELECT person_id, conv, name FROM crm_bday_items WHERE day=?1 AND include=1 AND conv IS NOT NULL")?;
+    let items: Vec<(Option<String>, Option<String>, String)> = s.db.with_db(|c| {
+        let mut st = c.prepare("SELECT person_id, conv, name FROM crm_bday_items WHERE day=?1 AND include=1")?;
         let v = st.query_map([day], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.filter_map(|r| r.ok()).collect();
         Ok(v)
     })?;
     let mut n = 0;
     let mut done: Vec<String> = Vec::new();
     let mut skipped: Vec<String> = Vec::new();
-    for (person, conv, name) in items {
-        if s.db.with_conn(|c| store::birthday_sent(c, &conv, day)) {
+    for (person, conv_opt, name) in items {
+        let conv = conv_opt.clone().unwrap_or_default();
+        if !conv.is_empty() && s.db.with_conn(|c| store::birthday_sent(c, &conv, day)) {
             continue;
         }
+        // Chống gửi trùng: mỗi người 1 lượt chúc/ngày (hẹn giờ + Gửi ngay cùng chạy).
+        let dedupe_key = format!("bday_sent:{}:{}", day, crate::text::normalize::fold(&name));
+        if s.db.kv_get(&dedupe_key).is_some() { continue; }
+        let _ = s.db.kv_set(&dedupe_key, "1");
         let mut sent_any = false;
         if group.starts_with("g_") {
             let uid = conv.strip_prefix("u_").unwrap_or("").to_string();
             let member = !uid.is_empty() && s.db.conv_members(&group).iter().any(|m| m["id"].as_str() == Some(uid.as_str()));
-            if !member {
+            if conv.is_empty() {
+                // Chưa khớp Zalo: vẫn đăng chúc trong nhóm theo tên, không tag.
+                match send_greeting(s, &group, &name, None, cfg) {
+                    Ok(_) => { sent_any = true; }
+                    Err(e) => skipped.push(format!("{} nhóm ({})", name, crate::util::safe_err(&e.to_string()))),
+                }
+            } else if !member {
                 skipped.push(format!("{} (không có trong nhóm chúc)", name));
             } else {
                 match send_greeting(s, &group, &name, Some(&uid), cfg) {
@@ -374,7 +398,7 @@ fn enqueue(s: &std::sync::Arc<Session>, day: &str, cfg: &Value) -> Result<i64> {
                 }
             }
         }
-        let want_private = cfg["sendPrivate"].as_bool().unwrap_or(true) || !group.starts_with("g_");
+        let want_private = !conv.is_empty() && (cfg["sendPrivate"].as_bool().unwrap_or(true) || !group.starts_with("g_"));
         if want_private {
             if cfg["groupText"].as_str().unwrap_or("").trim().is_empty() && !group.starts_with("g_") {
                 let t = Target { conv: conv.clone(), person: person.clone(), name: name.clone() };
@@ -441,8 +465,9 @@ pub fn batches(s: &Session) -> Result<Vec<Value>> {
 /// Owner approves a batch; `include` lists the item keys to send to.
 pub fn approve(s: &std::sync::Arc<Session>, day: &str, include: Option<&[String]>) -> Result<()> {
     let cfg = config(s);
-    if s.db.with_db(|c| store::template(c, cfg["templateId"].as_str().unwrap_or("")))?.is_none() {
-        return Err(anyhow!("Chưa chọn mẫu tin chúc mừng sinh nhật"));
+    if cfg["groupText"].as_str().unwrap_or("").trim().is_empty()
+        && s.db.with_db(|c| store::template(c, cfg["templateId"].as_str().unwrap_or("")))?.is_none() {
+        return Err(anyhow!("Soạn câu chúc hoặc chọn mẫu tin trước"));
     }
     match batch_status(s, day).as_deref() {
         Some("pending") | Some("manual") | Some("expired") | Some("cancelled") => {}
@@ -597,4 +622,59 @@ pub fn manual_import_file(s: &Session, bytes: &[u8], name: &str, group: &str) ->
     }
     if rows.is_empty() { return Err(anyhow!("Không thấy dòng nào có Tên + Ngày sinh trong file")); }
     manual_save_many(s, &json!({"rows": rows, "groupConv": group}))
+}
+
+/// Quét lại: khớp tên với thành viên mọi nhóm + danh bạ (tên Zalo hay có tiền tố CLB...).
+pub fn manual_rematch(s: &Session) -> Result<Value> {
+    ensure_manual(s);
+    let mut pool: Vec<(String, String)> = Vec::new(); // (uid, folded name)
+    let convs: Vec<String> = s.db.with_conn(|c| {
+        let mut st = c.prepare("SELECT id FROM conversations WHERE id LIKE 'g_%'")?;
+        let v = st.query_map([], |r| r.get::<_, String>(0))?.filter_map(|r| r.ok()).collect();
+        Ok::<_, anyhow::Error>(v)
+    }).unwrap_or_default();
+    for g in &convs {
+        for m in s.db.conv_members(g) {
+            let n = m["name"].as_str().unwrap_or("");
+            if !n.is_empty() { pool.push((m["id"].as_str().unwrap_or("").into(), crate::text::normalize::fold(n))); }
+        }
+    }
+    let contacts: Vec<(String, String)> = s.db.with_conn(|c| {
+        let mut st = c.prepare("SELECT id,name FROM contacts WHERE name<>''")?;
+        let v = st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?.filter_map(|r| r.ok()).collect();
+        Ok::<_, anyhow::Error>(v)
+    }).unwrap_or_default();
+    for (id, n) in contacts { pool.push((id, crate::text::normalize::fold(&n))); }
+    pool.sort(); pool.dedup();
+    let mut matched = 0;
+    for m in manual_list(s)? {
+        if !m["uid"].as_str().unwrap_or("").is_empty() { matched += 1; continue; }
+        let fold = crate::text::normalize::fold(m["name"].as_str().unwrap_or(""));
+        let tokens: Vec<&str> = fold.split_whitespace().collect();
+        let hit = pool.iter().find(|(_, n)| *n == fold)
+            .or_else(|| pool.iter().find(|(_, n)| n.contains(&fold) || fold.contains(n.as_str())))
+            .or_else(|| pool.iter().find(|(_, n)| tokens.len() >= 2 && tokens.iter().all(|tk| n.split(|c: char| !c.is_alphanumeric()).any(|w| w == *tk))));
+        if let Some((uid, _)) = hit {
+            if !uid.is_empty() {
+                let _ = s.db.with_conn(|c| c.execute("UPDATE bday_manual SET uid=?2 WHERE id=?1",
+                    params![m["id"].as_str().unwrap_or(""), uid]));
+                matched += 1;
+            }
+        }
+    }
+    Ok(json!({"matched": matched, "total": manual_list(s)?.len()}))
+}
+
+/// Sửa 1 người trong lịch sinh nhật (tên/ngày-tháng/SĐT).
+pub fn manual_update(s: &Session, a: &Value) -> Result<()> {
+    ensure_manual(s);
+    let id = a["id"].as_str().unwrap_or("");
+    let name = a["name"].as_str().unwrap_or("").trim();
+    let (d, m, _) = super::parse_birthday(a["birthday"].as_str().unwrap_or(""))
+        .ok_or_else(|| anyhow!("Ngày sinh dạng dd/mm"))?;
+    s.db.with_conn(|c| c.execute(
+        "UPDATE bday_manual SET name=?2, birthday=?3, phone=?4, uid=CASE WHEN ?5<>'' THEN ?5 ELSE uid END WHERE id=?1",
+        params![id, name, format!("{:02}/{:02}", d, m), a["phone"].as_str().unwrap_or(""), a["uid"].as_str().unwrap_or("")]))?;
+    let _ = manual_rematch(s);
+    Ok(())
 }
