@@ -40,6 +40,8 @@ object MobileEngine {
 }
 
 class MobileActivity : ComponentActivity() {
+    private val timer = Handler(Looper.getMainLooper())
+    private var attempt = 0
     private var connection: ServiceConnection? = null
     private var page: WebView? = null
     private var origin = ""
@@ -86,50 +88,118 @@ class MobileActivity : ComponentActivity() {
             }.setOnCancelListener { finish() }.show()
     }
     private fun launchSession(dir: File) {
-        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val row = LinearLayout(this)
+        val requestId = ++attempt
+        var failed = false
+        fun active() = requestId == attempt && !failed && !isFinishing && !isDestroyed
+        val timeline = intent.getBooleanExtra("timeline", false)
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(0xfff5f7fa.toInt())
+        }
+        val row = LinearLayout(this).apply { setBackgroundColor(0xff125cae.toInt()) }
         layout.addView(row)
-        fun button(label: String, clicked: () -> Unit) {
-            row.addView(Button(this).apply { text = label; isAllCaps = false; setOnClickListener { clicked() } },
-                LinearLayout.LayoutParams(0, -2, 1f))
+        fun button(label: String, clicked: () -> Unit): Button {
+            val b = Button(this).apply {
+                text = label
+                isAllCaps = false
+                setTextColor(android.graphics.Color.WHITE)
+                setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                setOnClickListener { clicked() }
+            }
+            row.addView(b, LinearLayout.LayoutParams(0, -2, 1f))
+            return b
         }
         fun tab(name: String) {
             page?.evaluateJavascript("document.querySelector('[data-tab=$name]')?.click()", null)
         }
         button("Đóng") { finish() }
-        button("Danh bạ") { tab("contacts") }
-        button("Nhật ký") { tab("timeline") }
-        val status = TextView(this).apply { text = "Đang mở phiên thử…" }
-        layout.addView(status)
+        val contacts = button("Danh bạ") { tab("contacts") }
+        val feed = button("Nhật ký") { tab("timeline") }
+        fun navigation(ready: Boolean) {
+            for (b in listOf(contacts, feed)) {
+                b.isEnabled = ready
+                b.alpha = if (ready) 1f else 0.6f
+            }
+        }
+        navigation(false)
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = android.view.Gravity.CENTER
+            setPadding(44, 32, 44, 32)
+        }
+        val spinner = ProgressBar(this)
+        val title = TextView(this).apply {
+            text = if (timeline) "Nhật ký" else "Gọi thoại và video"
+            setTextColor(0xff172b4d.toInt())
+            textSize = 21f
+            setPadding(0, 36, 0, 16)
+        }
+        val status = TextView(this).apply {
+            setTextColor(0xff35475b.toInt())
+            gravity = android.view.Gravity.CENTER
+            textSize = 16f
+            setPadding(0, 0, 0, 28)
+        }
+        val retry = Button(this).apply {
+            text = "Thử lại"
+            isAllCaps = false
+            visibility = android.view.View.GONE
+            setOnClickListener {
+                isEnabled = false
+                timer.postDelayed({ if (attempt == requestId && !isFinishing && !isDestroyed) launchSession(dir) }, 450)
+            }
+        }
+        panel.addView(spinner)
+        panel.addView(title)
+        panel.addView(status)
+        panel.addView(retry)
+        layout.addView(panel, LinearLayout.LayoutParams(-1,0,1f))
         setContentView(layout)
         val secret = ByteArray(32).also { SecureRandom().nextBytes(it) }.hex()
         fun fail(message: String) {
-            if (isFinishing || isDestroyed) return
+            if (!active()) return
+            failed = true
+            timer.removeCallbacksAndMessages(null)
+            disconnect()
+            navigation(false)
             page?.let { layout.removeView(it); runCatching { it.destroy() } }
             page = null
-            if (status.parent == null) layout.addView(status)
-            status.setPadding(32, 48, 32, 32)
-            status.text = message + "\nBấm Đóng để quay về ZaLEHA."
+            if (panel.parent == null) layout.addView(panel, LinearLayout.LayoutParams(-1,0,1f))
+            spinner.visibility = android.view.View.GONE
+            status.text = message
+            retry.visibility = android.view.View.VISIBLE
         }
+        fun stage(label: String, code: String, seconds: Int) {
+            if (!active()) return
+            timer.removeCallbacksAndMessages(null)
+            status.text = label
+            timer.postDelayed({ fail("Quá thời gian chờ ($code).\n$label") }, seconds * 1000L)
+        }
+        stage("Đang kết nối dịch vụ trên máy…", "M10", 10)
         val response = Messenger(Handler(Looper.getMainLooper()) { result ->
-            if (isFinishing || isDestroyed) return@Handler true
+            if (!active()) return@Handler true
+            if (result.what == 1) {
+                stage("Đang mở dữ liệu phiên trên máy…", "M12", 40)
+                return@Handler true
+            }
             val port = result.arg1
             if (port !in 1..65535) {
                 fail(when (result.arg2) {
                     1 -> "Không thể tạo thư mục phiên."
                     2 -> "Không tìm thấy bộ xử lý video trên thiết bị."
-                    3 -> "Bộ gọi không khởi động được."
+                    3 -> "Bộ gọi không khởi động được (M03)."
                     else -> "Phiên cũ chưa đóng. Thử lại sau vài giây."
                 })
                 return@Handler true
             }
             runCatching {
+                stage("Đang chuẩn bị trình hiển thị…", "M13", 12)
                 origin = "http://127.0.0.1:$port"
                 val web = WebView(this)
                 page = web
                 web.settings.apply {
                     javaScriptEnabled = true
-                    userAgentString = "$userAgentString RaloClient/2.23.5"
+                    userAgentString = "$userAgentString RaloClient/2.23.6"
                     domStorageEnabled = true
                     allowFileAccess = false
                     allowContentAccess = false
@@ -144,13 +214,20 @@ class MobileActivity : ComponentActivity() {
                     override fun onReceivedError(v: WebView, req: WebResourceRequest, err: WebResourceError) {
                         if (req.isForMainFrame) layout.post { fail("Không tải được màn hình gọi và Nhật ký (WebView ${err.errorCode}).") }
                     }
+                    override fun onReceivedHttpError(v: WebView, req: WebResourceRequest, res: WebResourceResponse) {
+                        if (req.isForMainFrame) layout.post { fail("Không mở được phiên (HTTP ${res.statusCode}).") }
+                    }
                     override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest) = !itIsLocal(r.url)
                     override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse? {
                         if (itIsLocal(r.url) || (!r.isForMainFrame && r.url.scheme == "https")) return null
                         return WebResourceResponse("text/plain", "UTF-8", null)
                     }
                     override fun onPageFinished(v: WebView, url: String) {
-                        if (!itIsLocal(Uri.parse(url))) return
+                        if (!active() || page !== v || !itIsLocal(Uri.parse(url))) return
+                        timer.removeCallbacksAndMessages(null)
+                        layout.removeView(panel)
+                        v.visibility = android.view.View.VISIBLE
+                        navigation(true)
                         v.evaluateJavascript("localStorage.setItem('zalo-callwin','0')", null)
                         tab(if (intent.getBooleanExtra("timeline", false)) "timeline" else "contacts")
                     }
@@ -174,17 +251,23 @@ class MobileActivity : ComponentActivity() {
                         return true
                     }
                 }
+                web.visibility = android.view.View.GONE
                 layout.addView(web, LinearLayout.LayoutParams(-1,0,1f))
                 CookieManager.getInstance().setCookie(origin, "zalo_pc_app=$secret; Path=/; HttpOnly; SameSite=Strict") {
-                    if (it && !isFinishing && page === web) { layout.removeView(status); web.loadUrl("$origin/") }
-                    else status.text = "Không tạo được phiên riêng."
+                    if (active() && page === web) {
+                        if (it) {
+                            stage("Đang tải giao diện…", "M14", 18)
+                            web.loadUrl("$origin/")
+                        } else fail("Không tạo được phiên riêng (M15).")
+                    }
                 }
             }.onFailure { fail("Không tạo được WebView. Hãy cập nhật Android System WebView.") }
             true
         })
         val link = object : ServiceConnection {
             override fun onServiceConnected(name: ComponentName, binder: IBinder) {
-                if (isFinishing || isDestroyed) return
+                if (!active()) return
+                stage("Đang khởi động bộ gọi…", "M11", 12)
                 runCatching {
                     Messenger(binder).send(Message.obtain().apply {
                         replyTo = response
@@ -196,10 +279,10 @@ class MobileActivity : ComponentActivity() {
                 }.onFailure { fail("Không gửi được yêu cầu khởi động.") }
             }
             override fun onServiceDisconnected(name: ComponentName) {
-                disconnect()
                 fail("Bộ gọi đã dừng đột ngột. Mã M04.")
             }
-            override fun onBindingDied(name: ComponentName) { disconnect(); fail("Mất kết nối bộ gọi. Mã M05.") }
+            override fun onNullBinding(name: ComponentName) { fail("Dịch vụ không phản hồi (M07).") }
+            override fun onBindingDied(name: ComponentName) { fail("Mất kết nối bộ gọi. Mã M05.") }
         }
         if (runCatching { bindService(Intent(this, CallEngineService::class.java), link, BIND_AUTO_CREATE) }.getOrDefault(false))
             connection = link else fail("Không thể kết nối bộ gọi. Mã M06.")
@@ -209,6 +292,8 @@ class MobileActivity : ComponentActivity() {
         connection = null
     }
     override fun onDestroy() {
+        attempt++
+        timer.removeCallbacksAndMessages(null)
         disconnect()
         page?.let { web ->
             runCatching {

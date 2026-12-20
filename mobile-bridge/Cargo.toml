@@ -16,3 +16,12 @@ strip=true
 codegen-units=128
 [profile.release.package.zalo-rs]
 codegen-units=256
+opt-level = 1
+[profile.release.package.sha2]
+opt-level = 3
+[profile.release.package.pbkdf2]
+opt-level = 3
+[profile.release.package.hmac]
+opt-level = 3
+[profile.release.package.digest]
+opt-level = 3

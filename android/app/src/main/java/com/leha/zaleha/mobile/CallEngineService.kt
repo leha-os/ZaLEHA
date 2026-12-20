@@ -35,7 +35,9 @@ class CallEngineService : Service() {
                         Os.setenv(name.uppercase(Locale.ROOT) + "_BIN", bin.path, true)
                     }
                     stage = 3
-                    MobileEngine.start(dir.path, token)
+                    val engine = MobileEngine
+                    reply.send(Message.obtain().apply { what = 1 })
+                    engine.start(dir.path, token)
                 }.getOrDefault(0)
                 runCatching { reply.send(Message.obtain().apply { arg1 = port; arg2 = stage }) }
             }.start()

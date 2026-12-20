@@ -1,5 +1,10 @@
 # Thay đổi
 
+## 2.23.6
+
+- Tối ưu mã khởi động phiên gọi và Nhật ký trên ARM64. Hiển thị tiến trình, mã lỗi và nút thử lại khi kết nối dịch vụ hoặc tải WebView quá hạn.
+- Bổ sung kiểm thử khởi động Android không cần tài khoản trong ci/smoke.
+
 ## 2.23.5
 
 - Chờ Zalo xác nhận kết nối và ổn định trước khi lấy lịch sử. Thêm nút dừng và chặn kết nối lại thủ công trong lúc lấy tin.

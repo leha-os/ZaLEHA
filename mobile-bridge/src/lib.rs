@@ -75,7 +75,7 @@ pub extern "system" fn Java_com_leha_zaleha_mobile_MobileEngine_start(
                 });
             })
             .ok()?;
-        rx.recv_timeout(std::time::Duration::from_secs(20))
+        rx.recv_timeout(std::time::Duration::from_secs(35))
             .ok()
             .map(i32::from)
     }))
