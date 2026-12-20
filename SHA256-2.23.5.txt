@@ -1,0 +1,2 @@
+9e09adae6d405ad1dcc4838b2fa12dafeaf0613c2524b347eea798db67e941e0  ZaLEHA-2.23.5-arm64-test.apk
+03b0b30bb475de9564288f97081204c38439aa134b1d5479b59b0bd402fcda2d  ZaLEHA-2.23.5-source.zip
