@@ -1,0 +1,20 @@
+#!/bin/bash
+set -euo pipefail
+export PATH="$ANDROID_HOME/build-tools/34.0.0:$ANDROID_HOME/platform-tools:$PATH"
+jar="$ANDROID_HOME/platforms/android-34/android.jar"
+work=$(mktemp -d)
+mkdir "$work/classes"
+javac -source 8 -target 8 -classpath "$jar" -d "$work/classes" ci/smoke/Startup.java
+d8 --lib "$jar" --min-api 28 --output "$work" "$work"/classes/com/leha/smoke/*.class
+aapt package -f -M ci/smoke/AndroidManifest.xml -I "$jar" -F "$work/test.apk"
+(cd "$work" && zip -q test.apk classes.dex)
+if [[ "${1:-}" == compile ]]; then exit 0; fi
+adb shell getprop ro.product.cpu.abilist
+keytool -genkeypair -keystore "$work/test.jks" -storepass android -keypass android -alias smoke -keyalg RSA -validity 1 -dname CN=Temporary
+for f in "$work/test.apk" "$1"; do
+  apksigner sign --ks "$work/test.jks" --ks-pass pass:android --out "$work/install.apk" "$f"
+  adb install -r -t "$work/install.apk"
+done
+adb shell am instrument -w com.leha.smoke/.Startup | tee "$work/test.log"
+adb logcat -d -s ZaTest:I AndroidRuntime:E libc:F |tail -40
+grep -q STARTUP_OK "$work/test.log"
