@@ -179,6 +179,7 @@ fun ToolsHubScreen(vm: AppVM, acc: String) {
         java.text.Normalizer.Form.NFD).filterNot { it.category == CharCategory.NON_SPACING_MARK }
     val groups = listOf(
         "Gọi và chia sẻ · thử nghiệm" to listOf(
+            Triple(Icons.Outlined.Call, "CTDOZLite · Chat và thử gọi thoại") { com.leha.zaleha.openCtdo(mobileContext) },
             Triple(Icons.Outlined.Call, "Thoại và video") { com.leha.zaleha.mobile.openMobile(mobileContext, acc, false) },
             Triple(Icons.Outlined.Public, "Nhật ký") { com.leha.zaleha.mobile.openMobile(mobileContext, acc, true) },
         ),

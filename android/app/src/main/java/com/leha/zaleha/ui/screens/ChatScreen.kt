@@ -1067,11 +1067,11 @@ internal fun CallDialog(vm: AppVM, acc: String, conv: String, title: String, vid
         androidx.compose.material3.AlertDialog(
             onDismissRequest = onDismiss,
             title = { Text(if (video) "Gọi video" else "Gọi thoại") },
-            text = { Text("Trong phiên thử nghiệm, chọn lại $title trong danh bạ rồi bấm nút gọi. Cần đăng nhập riêng.") },
+            text = { Text(if (video) "CTDOZLite chưa hỗ trợ camera Android. Bạn có thể dùng phiên Ralo thử nghiệm." else "Mở danh bạ CTDOZLite và chọn lại $title để thử gọi thoại.") },
             confirmButton = { androidx.compose.material3.TextButton(onClick = {
-                com.leha.zaleha.mobile.openMobile(ctx, acc, false)
+                if (!video) com.leha.zaleha.openCtdo(ctx) else com.leha.zaleha.mobile.openMobile(ctx, acc, false)
                 onDismiss()
-            }) { Text("Gọi trong ZaLEHA") } },
+            }) { Text(if (video) "Thử Ralo" else "Mở CTDOZLite") } },
             dismissButton = { androidx.compose.material3.TextButton(onClick = { external = true }) { Text("Mở Zalo") } }
         )
         return

@@ -51,6 +51,8 @@ fun LoginScreen(vm: AppVM, onBack: (() -> Unit)?) {
     val demo = vm.settings["backend"] == "demo"
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         if (onBack != null) SimpleTopBar("Thêm tài khoản", onBack)
+        val host = androidx.compose.ui.platform.LocalContext.current
+        if (onBack == null) TextButton(onClick = { com.leha.zaleha.openCtdo(host) }) { Text("Mở CTDOZLite · Chat và thử gọi thoại") }
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,

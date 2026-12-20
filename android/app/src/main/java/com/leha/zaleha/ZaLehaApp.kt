@@ -14,7 +14,7 @@ class ZaLehaApp : Application() {
     override fun onCreate() {
         super.onCreate()
         instance = this
-        if (android.os.Build.VERSION.SDK_INT >= 28 && Application.getProcessName() == "$packageName:mobile") return
+        if (android.os.Build.VERSION.SDK_INT >= 28 && Application.getProcessName() in listOf("$packageName:mobile", "$packageName:ctdo")) return
         vault = KeyVault(this)
         Notifier.init(this)
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {

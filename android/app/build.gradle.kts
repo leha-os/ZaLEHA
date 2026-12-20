@@ -19,8 +19,8 @@ android {
         applicationId = "com.leha.zaleha"
         minSdk = 26
         targetSdk = 34
-        versionCode = providers.gradleProperty("releaseCode").orNull?.toInt() ?: 36
-        versionName = providers.gradleProperty("releaseName").orNull ?: "2.23.6"
+        versionCode = providers.gradleProperty("releaseCode").orNull?.toInt() ?: 37
+        versionName = providers.gradleProperty("releaseName").orNull ?: "2.23.7"
         ndk { abiFilters += listOf("arm64-v8a") }
         resourceConfigurations += listOf("vi", "en")
     }
