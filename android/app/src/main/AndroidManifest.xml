@@ -45,7 +45,8 @@
         android:supportsRtl="true"
         android:largeHeap="false"
         android:theme="@style/Theme.ZaLEHA">
-        <activity android:name=".mobile.MobileActivity" android:process=":mobile" android:exported="false" android:windowSoftInputMode="adjustResize" android:configChanges="keyboardHidden|orientation|screenSize|screenLayout|uiMode|density" />
+        <service android:name=".mobile.CallEngineService" android:process=":mobile" android:exported="false" />
+        <activity android:name=".mobile.MobileActivity" android:exported="false" android:windowSoftInputMode="adjustResize" android:configChanges="keyboardHidden|orientation|screenSize|screenLayout|uiMode|density" />
 
         <activity
             android:name=".MainActivity"

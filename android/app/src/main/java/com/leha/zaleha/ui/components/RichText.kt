@@ -180,3 +180,26 @@ class MarkupHighlight(private val markerColor: Color, private val linkColor: Col
         return androidx.compose.ui.text.input.TransformedText(out, androidx.compose.ui.text.input.OffsetMapping.Identity)
     }
 }
+
+private val longWebLink = Regex("""https?://[^\s<>"]{75,}""", RegexOption.IGNORE_CASE)
+
+fun compactWebLinks(source: AnnotatedString, linkColor: Color): AnnotatedString {
+    if (source.length < 82) return source
+    return buildAnnotatedString {
+        var cursor = 0
+        for (match in longWebLink.findAll(source.text)) {
+            val url = match.value.trimEnd('.', ',', ';', '!', '?')
+            val uri = runCatching { java.net.URI(url) }.getOrNull() ?: continue
+            val host = uri.host ?: continue
+            if (uri.rawUserInfo != null) continue
+            val start = match.range.first
+            append(source.subSequence(cursor, start))
+            val offset = length
+            append(host + "/…")
+            addLink(LinkAnnotation.Url(url, TextLinkStyles(SpanStyle(color = linkColor,
+                textDecoration = TextDecoration.Underline))), offset, length)
+            cursor = start + url.length
+        }
+        append(source.subSequence(cursor, source.length))
+    }
+}

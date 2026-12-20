@@ -54,8 +54,6 @@ pub async fn run(c: Arc<ZaloClient>, my_uid: String, tx: mpsc::Sender<ServerEven
         Err(_) => return End::Closed("Hết thời gian kết nối realtime".into()),
     };
     let (mut sink, mut stream) = ws.split();
-    let _ = tx.send(ServerEvent::Connected).await;
-    let _ = tx.send(ServerEvent::Sync(json!({"phase": "online", "text": "Đã kết nối realtime"}))).await;
     let ping_ms = c.setting_i64("/features/socket/ping_interval", 20_000).clamp(10_000, 180_000) as u64;
     let mut ping = tokio::time::interval(Duration::from_millis(ping_ms));
     ping.tick().await;
@@ -81,10 +79,11 @@ pub async fn run(c: Arc<ZaloClient>, my_uid: String, tx: mpsc::Sender<ServerEven
         });
     }
     let (out_tx, mut out_rx) = tokio::sync::mpsc::unbounded_channel::<Vec<u8>>();
-    *c.ws_out.lock() = Some(out_tx);
-    c.ws_epoch.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    let handshake = tokio::time::sleep(Duration::from_secs(20));
+    tokio::pin!(handshake);
     loop {
         tokio::select! {
+            _ = &mut handshake, if cipher.is_none() => return End::Closed("Hết giờ chờ Zalo xác nhận phiên".into()),
             Some(f) = out_rx.recv() => {
                 if sink.send(WsMsg::Binary(f)).await.is_err() {
                     return End::Closed("Mất kết nối".into());
@@ -152,7 +151,15 @@ pub async fn run(c: Arc<ZaloClient>, my_uid: String, tx: mpsc::Sender<ServerEven
                 let Ok(parsed) = serde_json::from_slice::<Value>(&data[4..]) else { continue };
                 if ver == 1 && cmd == 1 && sub == 1 {
                     if let Some(k) = parsed.get("key").and_then(|v| v.as_str()) {
+                        if k.is_empty() { continue; }
+                        let first = cipher.is_none();
                         cipher = Some(k.to_string());
+                        if !first { continue; }
+                        // Publish only after the server confirms this connection.
+                        c.ws_epoch.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                        *c.ws_out.lock() = Some(out_tx.clone());
+                        let _ = tx.send(ServerEvent::Connected).await;
+                        let _ = tx.send(ServerEvent::Sync(json!({"phase":"online","text":"Đã kết nối realtime"}))).await;
                         // Ask for recent history of direct and group chats.
                         for cmd in [510u16, 511u16] {
                             req_id += 1;
@@ -236,9 +243,9 @@ async fn handle(c: &ZaloClient, me: &str, cmd: u16, sub: u8, d: &Value, tx: &mps
                 .filter(|m| !parse::is_undo(m))
                 .filter_map(|m| parse::message(me, m, group))
                 .collect();
-            let label = if group { "nhóm" } else { "1-1" };
-            let _ = tx.send(ServerEvent::Sync(json!({"phase": "info", "text": format!("Realtime gửi {} tin {} gần đây", list.len(), label)}))).await;
             if !list.is_empty() {
+                let label = if group { "nhóm" } else { "1-1" };
+            let _ = tx.send(ServerEvent::Sync(json!({"phase": "info", "text": format!("Realtime gửi {} tin {} gần đây", list.len(), label)}))).await;
                 let _ = tx.send(ServerEvent::History(list)).await;
             }
         }

@@ -1063,11 +1063,21 @@ impl ZaloClient {
         Ok(id)
     }
 
-    /// Wait (up to `secs`) until the realtime socket is connected.
+    pub fn socket_ready(&self) -> bool {
+        self.ws_out.lock().as_ref().is_some_and(|t| !t.is_closed())
+    }
+
+    /// Require the same confirmed connection for three seconds before a phone transfer.
     pub async fn wait_ws(&self, secs: u64) -> bool {
+        let mut since = None;
         for _ in 0..secs * 2 {
-            if self.ws_out.lock().as_ref().map(|t| !t.is_closed()).unwrap_or(false) {
-                return true;
+            let generation = self.ws_epoch.load(std::sync::atomic::Ordering::SeqCst);
+            if !self.socket_ready() {
+                since = None;
+            } else {
+                let (epoch, start) = *since.get_or_insert((generation, tokio::time::Instant::now()));
+                if epoch != generation { since = None; }
+                else if start.elapsed() >= std::time::Duration::from_secs(3) { return true; }
             }
             tokio::time::sleep(std::time::Duration::from_millis(500)).await;
         }

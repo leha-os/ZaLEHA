@@ -53,6 +53,7 @@ pub struct Session {
     stop: Notify,
     stopped: AtomicBool,
     phone_sync: AtomicBool,
+    cancel_phone: AtomicBool,
     flushing: AtomicBool,
     flush_again: AtomicBool,
     /// Outbox rows currently uploading in the media lane.
@@ -81,6 +82,7 @@ impl Session {
             stop: Notify::new(),
             stopped: AtomicBool::new(false),
             phone_sync: AtomicBool::new(false),
+            cancel_phone: AtomicBool::new(false),
             flushing: AtomicBool::new(false),
             flush_again: AtomicBool::new(false),
             media_inflight: Mutex::new(std::collections::HashSet::new()),
@@ -669,10 +671,20 @@ impl Session {
     }
 
     /// Restore old messages from the phone (runs in the background; progress via sync status).
+    pub fn cancel_phone_sync(&self) {
+        self.cancel_phone.store(true, Ordering::SeqCst);
+    }
+
+    pub fn syncing_phone(&self) -> bool {
+        self.phone_sync.load(Ordering::SeqCst)
+    }
+
     pub fn sync_from_phone(self: &Arc<Self>, days: i64) -> Result<()> {
         if self.phone_sync.swap(true, Ordering::SeqCst) {
             return Err(anyhow::anyhow!("Đang đồng bộ từ điện thoại, vui lòng đợi"));
         }
+        self.cancel_phone.store(false, Ordering::SeqCst);
+        self.set_sync_status(json!({"phase":"phonesync","ts":crate::util::now_ms(),"text":"Đang kiểm tra kết nối với Zalo…"}));
         let _ = self.db.kv_set("phonesync_days", &days.to_string());
         let me = self.clone();
         self.rt.spawn(async move {
@@ -685,8 +697,16 @@ impl Session {
             });
             let from = if days <= 0 { 0 } else { crate::util::now_ms() - days * 86_400_000 };
             let cache = me.db.dir.parent().map(|p| p.to_path_buf()).unwrap_or_else(|| me.db.dir.clone()).join("zproto");
-            let r = me.conn.sync_from_phone(from, cache, tx).await;
+            let r = tokio::select! {
+                result = me.conn.sync_from_phone(from, cache, tx) => result,
+                _ = async {
+                    while !me.cancel_phone.load(Ordering::SeqCst) && !me.stopped.load(Ordering::Relaxed) {
+                        tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+                    }
+                } => Err(anyhow::anyhow!("Đã dừng theo yêu cầu. Tin đã lưu vẫn còn trên máy.")),
+            };
             let _ = pump.await;
+            if me.stopped.load(Ordering::Relaxed) { return; }
             if let Err(e) = r {
                 me.handle(ServerEvent::Sync(json!({"phase": "error", "text": format!("Đồng bộ từ điện thoại lỗi: {e}")})));
             }

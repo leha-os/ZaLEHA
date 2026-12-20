@@ -1,5 +1,11 @@
 # Thay đổi
 
+## 2.23.5
+
+- Chờ Zalo xác nhận kết nối và ổn định trước khi lấy lịch sử. Thêm nút dừng và chặn kết nối lại thủ công trong lúc lấy tin.
+- Chuyển bộ gọi sang dịch vụ tách biệt. Xử lý khi WebView hoặc dịch vụ dừng và dùng cài đặt chụp màn hình chung. Phiên gọi và Nhật ký vẫn cần đăng nhập riêng.
+- Thu gọn đường dẫn dài trong tin nhắn, có thể mở rộng và sao chép nội dung gốc.
+
 ## 2.23.3
 
 - Tự kiểm tra bản mới khi mở ứng dụng, tối đa một lần mỗi ngày. Thêm tùy chọn tắt.

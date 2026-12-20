@@ -75,12 +75,12 @@ async fn run_session_retry(cx: &mut Ctx<'_>, typ: &str, priority: i64, queries: 
                 }
                 round += 1;
                 let text = if stall.socket {
-                    format!("Kết nối vừa bị ngắt nên điện thoại chưa gửi được. Đang gửi lại yêu cầu tới điện thoại (lần {round}/{max}) — giữ Zalo trên điện thoại mở…")
+                    format!("Mất kết nối. Đang chờ đường truyền ổn định trước lần thử {round}/{max}…")
                 } else {
                     format!("{} — đang gửi lại yêu cầu tới điện thoại (lần {round}/{max})…", stall.msg)
                 };
                 let _ = cx.tx.send(status("phonesync", text)).await;
-                if !cx.c.wait_ws(45).await {
+                if !stall.socket && !cx.c.wait_ws(45).await {
                     return Err(anyhow!("Chưa nối lại được với Zalo để đồng bộ tiếp — kiểm tra mạng rồi bấm đồng bộ lại"));
                 }
             }
@@ -230,7 +230,7 @@ async fn run_session(cx: &mut Ctx<'_>, typ: &str, priority: i64, queries: Value)
     // Never fire a sync request into a dead/flapping socket: wait for the
     // reconnect first (the request would be lost and the phone never asked).
     if !c.wait_ws(30).await {
-        return Err(Stall::socket().into());
+        return Err(anyhow!("Không có kết nối ổn định trong 30 giây. Kiểm tra mạng và phiên Zalo Web/PC rồi thử lại."));
     }
     let sync_id: String = rand::thread_rng().sample_iter(&rand::distributions::Alphanumeric).take(32).map(char::from).collect();
     let ek = cx.z.lock().generate_keypair()?;
@@ -255,13 +255,13 @@ async fn run_session(cx: &mut Ctx<'_>, typ: &str, priority: i64, queries: Value)
     // (message, retry-able): a stalled phone is asked again, like Zalo Web's "re-prepare".
     let mut on_timeout: (&str, bool) = ("Điện thoại không phản hồi yêu cầu đồng bộ — hãy mở Zalo trên điện thoại", false);
     let result: Result<()> = loop {
-        if c.ws_epoch.load(std::sync::atomic::Ordering::SeqCst) != epoch0 {
+        if !c.socket_ready() || c.ws_epoch.load(std::sync::atomic::Ordering::SeqCst) != epoch0 {
             break Err(Stall::socket().into());
         }
         let wait = deadline.min(tokio::time::Instant::now() + Duration::from_secs(5));
         let ev = match tokio::time::timeout_at(wait, bus.recv()).await {
             Err(_) => {
-                if c.ws_epoch.load(std::sync::atomic::Ordering::SeqCst) != epoch0 {
+                if !c.socket_ready() || c.ws_epoch.load(std::sync::atomic::Ordering::SeqCst) != epoch0 {
                     // The socket reconnected: anything the phone sent meanwhile is gone.
                     break Err(Stall::socket().into());
                 }

@@ -444,12 +444,24 @@ private fun MessageContentByKind(acc: String, m: Msg, fg: Color, onImage: (List<
         } else {
             val cc = LocalChatColors.current
             val linkColor = if (cc.dark) Color(0xFF8AB4FF) else Color(0xFF1A56DB)
-            // Long-press text = select immediately, like a web browser.
+            val fullText = richText(m.body, m.spans, linkColor, fg.copy(alpha = 0.1f), fg.copy(alpha = 0.7f), onMention)
+            val shortText = com.leha.zaleha.ui.components.compactWebLinks(fullText, linkColor)
+            var expandedUrl by remember(m.id, m.body) { mutableStateOf(false) }
             androidx.compose.foundation.text.selection.SelectionContainer {
-                Text(
-                    richText(m.body, m.spans, linkColor, fg.copy(alpha = 0.1f), fg.copy(alpha = 0.7f), onMention),
-                    color = fg, style = MaterialTheme.typography.bodyLarge.copy(fontSize = (16 * cc.textScale).sp, lineHeight = (16 * cc.textScale * cc.lineMul).sp),
-                )
+                Text(if (expandedUrl) fullText else shortText,
+                    color = fg, style = MaterialTheme.typography.bodyLarge.copy(fontSize = (16 * cc.textScale).sp, lineHeight = (16 * cc.textScale * cc.lineMul).sp))
+            }
+            if (shortText.text != fullText.text) {
+                Row {
+                    Text(if (expandedUrl) "Thu gọn" else "Hiện đầy đủ", color = linkColor, fontSize = 13.sp,
+                        modifier = Modifier.clickable { expandedUrl = !expandedUrl }.padding(vertical = 6.dp))
+                    Spacer(Modifier.width(16.dp))
+                    Text("Sao chép tin", color = linkColor, fontSize = 13.sp,
+                        modifier = Modifier.clickable {
+                            ctx.getSystemService(android.content.ClipboardManager::class.java)
+                                .setPrimaryClip(android.content.ClipData.newPlainText("ZaLEHA", m.body))
+                        }.padding(vertical = 6.dp))
+                }
             }
             m.preview?.let { p ->
                 Column(

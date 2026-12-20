@@ -288,7 +288,13 @@ fun PhoneSyncSheet(vm: AppVM, acc: String, onDismiss: () -> Unit) {
                     Text("Đang gửi yêu cầu tới điện thoại…", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                 }
             }
-            Button(
+            if (running) OutlinedButton(onClick = {
+                scope.launch {
+                    runCatching { Core.call("sync.phone_cancel", jo("acc" to acc)) }
+                        .onFailure { vm.toast("Không dừng được đồng bộ") }
+                }
+            }, modifier = Modifier.fillMaxWidth()) { Text("Dừng đồng bộ") }
+            else Button(
                 enabled = !running, modifier = Modifier.fillMaxWidth().height(48.dp),
                 onClick = {
                     startedAt = System.currentTimeMillis()

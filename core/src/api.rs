@@ -167,6 +167,10 @@ pub fn call(method: &str, a: &Value) -> Result<Value> {
             c.reconnect(s(a, "acc")?)?;
             Ok(Value::Null)
         }
+        "sync.phone_cancel" => {
+            c.session(s(a, "acc")?)?.cancel_phone_sync();
+            Ok(Value::Null)
+        }
         "sync.phone" => {
             c.session(s(a, "acc")?)?.sync_from_phone(a.get("days").and_then(|v| v.as_i64()).unwrap_or(90))?;
             Ok(Value::Null)

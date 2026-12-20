@@ -83,6 +83,9 @@ impl AccountManager {
 
     /// Drop and re-open one account's connection (manual "retry sync").
     pub fn reconnect(&self, id: &str) -> Result<()> {
+        if self.sessions.read().get(id).is_some_and(|s| s.syncing_phone()) {
+            return Err(anyhow!("Hãy dừng đồng bộ điện thoại trước khi kết nối lại"));
+        }
         let row = self.master.accounts()?.into_iter().find(|r| r.id == id).ok_or_else(|| anyhow!("Tài khoản không tồn tại"))?;
         let key = self.keys.read().get(id).cloned().ok_or_else(|| anyhow!("Thiếu khoá tài khoản"))?;
         if let Some(old) = self.sessions.write().remove(id) {
