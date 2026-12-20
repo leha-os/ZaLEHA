@@ -1,0 +1,18 @@
+[package]
+name = "zaleha_mobile"
+version = "0.1.0"
+edition = "2021"
+[lib]
+crate-type = ["cdylib"]
+[dependencies]
+zalo-rs = {path="ralo"}
+jni = {version="0.21",default-features=false}
+tokio = {version="1",features=["rt-multi-thread","net"]}
+axum = {version="0.8",default-features=false,features=["http1","tokio","ws"]}
+[profile.release]
+opt-level=0
+debug=false
+strip=true
+codegen-units=128
+[profile.release.package.zalo-rs]
+codegen-units=256

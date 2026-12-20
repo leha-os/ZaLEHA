@@ -158,7 +158,7 @@ fun MessageActions(
         if (onAiText != null && m.kind == Msg.IMAGE) SettingRow(Icons.Outlined.DocumentScanner, "Trích chữ trong ảnh (OCR)", "Lấy toàn bộ chữ trong ảnh, chọn/copy được", onClick = { act { onAiText("ai.ocr") } })
         if (onAiText != null && m.kind == Msg.TEXT && m.body.isNotBlank()) SettingRow(Icons.Outlined.Translate, "Dịch sang tiếng Việt", "Dịch 1 chạm bằng AI", onClick = { act { onAiText("ai.translate") } })
         if (onAiText != null && m.kind == Msg.VOICE) SettingRow(Icons.Outlined.Summarize, "Tóm tắt tin thoại", "Ý chính + việc cần làm, SĐT, địa chỉ", onClick = { act { onAiText("ai.voice_summary") } })
-        onReceipt?.let { SettingRow(Icons.Outlined.Receipt, "Đọc chuyển khoản (AI)", "Lấy số tiền, ngân hàng, nội dung → ghi chú khách", onClick = { act(it) }) }
+        onReceipt?.let { SettingRow(Icons.Outlined.Receipt, "Đọc chuyển khoản (AI)", "Lấy số tiền, ngân hàng, nội dung → ghi chú hội viên", onClick = { act(it) }) }
         onSave?.let { SettingRow(Icons.Outlined.Download, if (m.kind == Msg.VIDEO) "Lưu video về máy" else "Lưu ảnh về máy", onClick = { act(it) }) }
         onCallBack?.let { SettingRow(Icons.Outlined.Call, "Gọi lại (mở Zalo)", onClick = { act(it) }) }
         onRetry?.let { SettingRow(Icons.Outlined.Refresh, "Gửi lại", onClick = { act(it) }) }

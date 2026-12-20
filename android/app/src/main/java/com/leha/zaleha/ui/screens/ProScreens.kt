@@ -87,17 +87,17 @@ fun UnansweredScreen(vm: AppVM) {
         list = runCatching { Core.arr("report.unanswered", jo("hours" to hours, "days" to 30, "groups" to groups)).map { it } }.getOrDefault(emptyList())
     }
     Column(Modifier.fillMaxSize()) {
-        SimpleTopBar("Khách chưa được trả lời", { vm.pop() })
+        SimpleTopBar("Hội viên chưa được trả lời", { vm.pop() })
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(24, 48, 72).forEach { h -> FilterChip(hours == h, { hours = h }, { Text("Quá ${h}h") }) }
             FilterChip(groups, { groups = !groups }, { Text("Gồm cả nhóm") })
         }
-        Text("Hội thoại mà tin cuối cùng là của khách, chưa ai trả lời (30 ngày gần đây, mọi tài khoản).",
+        Text("Hội thoại mà tin cuối cùng là của hội viên, chưa ai trả lời (30 ngày gần đây, mọi tài khoản).",
             Modifier.padding(horizontal = 16.dp, vertical = 2.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         val l = list
         when {
             l == null -> SkeletonList()
-            l.isEmpty() -> EmptyState(Icons.Outlined.TaskAlt, "Không có khách nào bị bỏ quên", "Mọi tin nhắn đều đã được trả lời trong ${hours} giờ")
+            l.isEmpty() -> EmptyState(Icons.Outlined.TaskAlt, "Không có hội viên nào bị bỏ quên", "Mọi tin nhắn đều đã được trả lời trong ${hours} giờ")
             else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
                 item {
                     Text("${l.size} hội thoại", Modifier.padding(horizontal = 16.dp, vertical = 4.dp), fontWeight = FontWeight.SemiBold)
@@ -108,7 +108,7 @@ fun UnansweredScreen(vm: AppVM) {
                         ConvRow(c, onClick = { vm.openChat(o.optString("acc"), c.id, c.title) }, accLabel = o.optString("accLabel"), accId = o.optString("acc"))
                         val wait = o.optLong("waitHours")
                         Text(
-                            "⏱ Chờ " + (if (wait >= 48) "${wait / 24} ngày" else "$wait giờ") + " · tin khách lúc " + Fmt.full(o.optLong("lastInTs")),
+                            "⏱ Chờ " + (if (wait >= 48) "${wait / 24} ngày" else "$wait giờ") + " · tin hội viên lúc " + Fmt.full(o.optLong("lastInTs")),
                             Modifier.padding(start = 68.dp, bottom = 6.dp), style = MaterialTheme.typography.labelSmall,
                             color = if (wait >= 72) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.tertiary,
                         )
@@ -252,7 +252,7 @@ fun MaskSettingsScreen(vm: AppVM) {
     }
 }
 
-// ------------------------------------------------------------------ Ghi chú & nhãn khách
+// ------------------------------------------------------------------ Ghi chú & nhãn hội viên
 
 /** Labels under the chat header; tap to edit note & labels. */
 @Composable
@@ -324,7 +324,7 @@ fun ConvNoteSheet(vm: AppVM, acc: String, conv: String, title: String, onDismiss
                     placeholder = { Text("Nhãn mới: VIP, Đã cọc, Chờ giao…") })
                 TextButton({ val t = newTag.trim(); if (t.isNotEmpty() && t !in tags) tags.add(t); newTag = "" }, enabled = newTag.isNotBlank()) { Text("Thêm") }
             }
-            OutlinedTextField(note, { note = it }, Modifier.fillMaxWidth().heightIn(min = 100.dp).padding(top = 8.dp), label = { Text("Ghi chú về khách") },
+            OutlinedTextField(note, { note = it }, Modifier.fillMaxWidth().heightIn(min = 100.dp).padding(top = 8.dp), label = { Text("Ghi chú về hội viên") },
                 placeholder = { Text("Sở thích, đơn đã mua, hẹn gọi lại…") })
             Button({
                 scope.launch {

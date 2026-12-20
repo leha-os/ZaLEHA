@@ -607,12 +607,35 @@ private fun Composer(
     }
     val prefs = remember { ctx.getSharedPreferences("zaleha_ui", Context.MODE_PRIVATE) }
     var imgQuality by remember { mutableStateOf(prefs.getString("img_quality", "original") ?: "original") }
+    var editing by remember(acc, conv) { mutableStateOf<Picked?>(null) }
+    val editPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) scope.launch {
+            editing = withContext(Dispatchers.IO) { copyToCache(ctx, uri) }
+            if (editing == null) vm.toast("Không mở được tệp")
+        }
+    }
+    editing?.let { source ->
+        DisposableEffect(source) { onDispose { File(source.path).delete() } }
+        MediaEdit(source, { editing = null }) { result ->
+            editing = null
+            scope.launch {
+                val video = result.mime.startsWith("video/")
+                val msg = jo("kind" to (if (video) "video" else if (imgQuality == "file") "file" else "image"),
+                    "quality" to imgQuality, "paths" to listOf(result.path), "names" to listOf(result.name), "mimes" to listOf(result.mime))
+                if (video) {
+                    val meta = withContext(Dispatchers.IO) { videoMeta(ctx, result.path) }
+                    msg.put("thumbPath", meta.thumb).put("durationMs", meta.durationMs).put("width", meta.width).put("height", meta.height)
+                }
+                onSendMedia(msg)
+            }
+        }
+    }
     val pickImages = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(30)) { uris ->
         if (uris.isEmpty()) return@rememberLauncherForActivityResult
         scope.launch {
             val files = withContext(Dispatchers.IO) { uris.mapNotNull { copyToCache(ctx, it) } }
             val (videos, images) = files.partition { it.mime.startsWith("video/") }
-            if (images.isNotEmpty()) onSendMedia(jo("kind" to "image", "quality" to imgQuality, "paths" to images.map { it.path }, "names" to images.map { it.name }, "mimes" to images.map { it.mime }))
+            if (images.isNotEmpty()) onSendMedia(jo("kind" to (if (imgQuality == "file") "file" else "image"), "quality" to imgQuality, "paths" to images.map { it.path }, "names" to images.map { it.name }, "mimes" to images.map { it.mime }))
             videos.forEach { v ->
                 val meta = withContext(Dispatchers.IO) { videoMeta(ctx, v.path) }
                 onSendMedia(jo("kind" to "video", "paths" to listOf(v.path), "names" to listOf(v.name), "mimes" to listOf(v.mime),
@@ -857,16 +880,17 @@ private fun Composer(
     if (showAttach) AttachPanel(
         listOf(
             AttachTool(Icons.Filled.Image, "Ảnh/Video", Color(0xFF15A85F)) { pickImages.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
+            AttachTool(Icons.Filled.Edit, "Sửa ảnh/clip", Color(0xFF007D83)) { editPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
             AttachTool(Icons.Filled.AttachFile, "Tài liệu", Color(0xFF3F51B5)) { pickFiles.launch(arrayOf("*/*")) },
             AttachTool(Icons.Filled.LocationOn, "Vị trí", Color(0xFFEF5350)) { sendLocation() },
             AttachTool(Icons.Filled.Alarm, "Nhắc hẹn", Color(0xFFD81B60)) { showReminder = true },
             AttachTool(Icons.Filled.ContactPage, "Danh thiếp", Color(0xFF26C6DA)) { showCard = true },
             AttachTool(Icons.Filled.Poll, "Bình chọn", Color(0xFFF57C00)) { if (conv.startsWith("g")) showPoll = true else vm.toast("Zalo chỉ cho tạo bình chọn trong nhóm") },
             AttachTool(Icons.Filled.EmojiEmotions, "Sticker", Color(0xFFFFB300)) { showStickers = true },
-            AttachTool(Icons.Filled.HighQuality, if (imgQuality == "original") "Ảnh: Original" else "Ảnh: HD", Color(0xFF3949AB)) {
-                imgQuality = if (imgQuality == "original") "hd" else "original"
+            AttachTool(Icons.Filled.HighQuality, when (imgQuality) { "file" -> "Tệp gốc"; "original" -> "Ảnh nét"; else -> "Ảnh HD" }, Color(0xFF3949AB)) {
+                imgQuality = when (imgQuality) { "original" -> "file"; "file" -> "hd"; else -> "original" }
                 prefs.edit().putString("img_quality", imgQuality).apply()
-                vm.toast(if (imgQuality == "original") "Gửi ảnh bản gốc (Original) — nét nhất" else "Gửi ảnh HD — nét, nhẹ dung lượng hơn")
+                vm.toast(when (imgQuality) { "file" -> "Tệp gốc · Giữ nguyên dữ liệu ảnh, kể cả thông tin vị trí nếu có"; "original" -> "Ảnh nét · Zalo có thể nén ảnh"; else -> "HD · Tối đa 2048 px" })
             },
         ),
         onDismiss = { showAttach = false },
@@ -952,7 +976,7 @@ private fun AttachBtn(icon: androidx.compose.ui.graphics.vector.ImageVector, lab
     }
 }
 
-private data class Picked(val path: String, val name: String, val mime: String)
+internal data class Picked(val path: String, val name: String, val mime: String)
 
 private data class VideoMeta(val thumb: String, val durationMs: Long, val width: Int, val height: Int)
 
@@ -1038,6 +1062,20 @@ internal fun RecalledSheet(acc: String, conv: String, onImage: (List<MediaItem>,
 @Composable
 internal fun CallDialog(vm: AppVM, acc: String, conv: String, title: String, video: Boolean, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
+    var external by remember(conv, video) { mutableStateOf(false) }
+    if (!external) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = onDismiss,
+            title = { Text(if (video) "Gọi video" else "Gọi thoại") },
+            text = { Text("Trong phiên thử nghiệm, chọn lại $title trong danh bạ rồi bấm nút gọi. Cần đăng nhập riêng.") },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = {
+                com.leha.zaleha.mobile.openMobile(ctx, acc, false)
+                onDismiss()
+            }) { Text("Gọi trong ZaLEHA") } },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { external = true }) { Text("Mở Zalo") } }
+        )
+        return
+    }
     LaunchedEffect(conv, video) {
         // Groups have no 1-1 phone; skip the lookup and let the handoff explain.
         val phone = if (conv.startsWith("g")) {

@@ -19,8 +19,8 @@ android {
         applicationId = "com.leha.zaleha"
         minSdk = 26
         targetSdk = 34
-        versionCode = 29
-        versionName = "2.22.2"
+        versionCode = providers.gradleProperty("releaseCode").orNull?.toInt() ?: 33
+        versionName = providers.gradleProperty("releaseName").orNull ?: "2.23.3"
         ndk { abiFilters += listOf("arm64-v8a") }
         resourceConfigurations += listOf("vi", "en")
     }
@@ -42,7 +42,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = if (keystoreProps.isNotEmpty()) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
+            signingConfig = if (keystoreProps.isNotEmpty()) signingConfigs.getByName("release") else null
         }
         debug {
             applicationIdSuffix = ".debug"
@@ -56,7 +56,7 @@ android {
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true; buildConfig = true }
     packaging {
-        jniLibs { useLegacyPackaging = false }
+        jniLibs { useLegacyPackaging = true }
         resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" }
     }
 }
@@ -67,7 +67,13 @@ val cargoBuild by tasks.registering(Exec::class) {
     commandLine("bash", "build_rust.sh")
     onlyIf { !project.hasProperty("skipRust") }
 }
-tasks.named("preBuild") { dependsOn(cargoBuild) }
+val mobileBuild by tasks.registering(Exec::class) {
+    dependsOn(cargoBuild)
+    workingDir = rootProject.projectDir.parentFile
+    commandLine("bash", "mobile-bridge/build.sh")
+    onlyIf { !project.hasProperty("skipRust") }
+}
+tasks.named("preBuild") { dependsOn(mobileBuild) }
 
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2024.09.03")

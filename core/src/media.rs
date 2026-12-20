@@ -211,12 +211,11 @@ pub fn store_image_q(db: &AccountDb, conv: &str, bytes: &[u8], original: bool) -
         };
         (bytes.to_vec(), n, m)
     } else if !original {
-        let hd = if img.width().max(img.height()) > 2048 {
-            img.resize(2048, 2048, image::imageops::FilterType::Lanczos3)
-        } else {
-            img.clone()
-        };
-        (encode_jpeg(&hd, 88)?, "image.jpg", "image/jpeg")
+        // Metadata, thumbnail and upload must all describe the resized bitmap.
+        if img.width().max(img.height()) > 2048 {
+            img = img.resize(2048, 2048, image::imageops::FilterType::Lanczos3);
+        }
+        (encode_jpeg(&img, 88)?, "image.jpg", "image/jpeg")
     } else {
         let mut q = 95;
         let mut out = encode_jpeg(&img, q)?;
@@ -602,6 +601,28 @@ pub async fn avatar_full(url: &str, dest: &std::path::Path) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn original_png_and_document_preserve_every_byte() -> anyhow::Result<()> {
+        let dir = std::env::temp_dir().join(crate::crypto::random_id("zaleha_media_test_"));
+        let db = super::AccountDb::open(&dir,"demo",&"44".repeat(32))?;
+        let src = dir.join("original.png");
+        image::RgbImage::from_fn(2400,32, |x,y| image::Rgb([(x%256) as u8,y as u8,173])).save(&src)?;
+        let bytes = std::fs::read(&src)?;
+        let original = super::store_image_q(&db,"u_test",&bytes,true)?;
+        let hd = super::store_image_q(&db,"u_test",&bytes,false)?;
+        assert_eq!((original.width,hd.width),(2400,2048));
+        let decoded = image::load_from_memory(&super::read(&db,&hd.id,false)?)?;
+        assert_eq!((decoded.width(),decoded.height()),(hd.width,hd.height));
+        assert_eq!(super::read(&db,&original.id,false)?,bytes);
+        let doc = super::store_file(&db,"u_test",crate::protocol::kind::FILE,src.to_str().unwrap(),"original.png","image/png")?;
+        let exported = dir.join("export.png");
+        super::export_to(&db,&doc.id,exported.to_str().unwrap())?;
+        assert_eq!(std::fs::read(exported)?,bytes);
+        drop(db);
+        std::fs::remove_dir_all(dir)?;
+        Ok(())
+    }
+
     #[test]
     fn avatar_variants() {
         let v = super::avatar_candidates("https://s120-ava-talk.zadn.vn/1/2/3/4/5/120/abc.jpg");

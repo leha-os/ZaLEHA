@@ -52,7 +52,7 @@ private fun hiddenSegments(ctx: android.content.Context, acc: String): Set<Strin
 private fun saveSegments(ctx: android.content.Context, acc: String, list: List<String>, hidden: Set<String>) {
     segPrefs(ctx).edit().putString("list_$acc", list.distinct().joinToString("\u0001")).putString("hidden_$acc", hidden.joinToString("\u0001")).apply()
 }
-private val VIEWS = listOf("all" to "Tất cả", "roster" to "Khách đã nhập", "unmatched" to "Chưa khớp Zalo", "friends" to "Bạn Zalo chưa nhập")
+private val VIEWS = listOf("all" to "Tất cả", "roster" to "Hội viên đã nhập", "unmatched" to "Chưa khớp Zalo", "friends" to "Bạn Zalo chưa nhập")
 private val WEEK = listOf(1 to "T2", 2 to "T3", 3 to "T4", 4 to "T5", 5 to "T6", 6 to "T7", 7 to "CN")
 private val GREEN = Color(0xFF15A85F)
 
@@ -141,7 +141,7 @@ internal suspend fun openPersonChat(vm: AppVM, acc: String, c: JSONObject) {
 @Composable
 fun ContactsScreen(vm: AppVM, acc: String) {
     Column(Modifier.fillMaxSize()) {
-        SimpleTopBar("Khách hàng & danh bạ", { vm.pop() })
+        SimpleTopBar("Hội viên & danh bạ", { vm.pop() })
         Box(Modifier.weight(1f)) { CustomersTab(vm, acc) }
     }
 }
@@ -231,8 +231,8 @@ internal fun CustomersTab(vm: AppVM, acc: String) {
             }
         }
         newSeg?.let { v ->
-            AlertDialog(onDismissRequest = { newSeg = null }, title = { Text("Nhóm khách hàng mới") },
-                text = { OutlinedTextField(v, { newSeg = it }, singleLine = true, placeholder = { Text("VD: Khách VIP") }) },
+            AlertDialog(onDismissRequest = { newSeg = null }, title = { Text("Nhóm hội viên mới") },
+                text = { OutlinedTextField(v, { newSeg = it }, singleLine = true, placeholder = { Text("VD: Hội viên VIP") }) },
                 confirmButton = { TextButton(onClick = {
                     val n = v.trim()
                     if (n.isNotEmpty()) { saveSegments(ctx, acc, mySegments(ctx, acc) + n, hiddenSegments(ctx, acc).filterNot { it.equals(n, true) }.toSet()); segVersion++ }
@@ -242,7 +242,7 @@ internal fun CustomersTab(vm: AppVM, acc: String) {
         }
         delSeg?.let { d ->
             AlertDialog(onDismissRequest = { delSeg = null }, title = { Text("Xoá nhóm \"$d\"?") },
-                text = { Text("Nhóm biến khỏi bộ lọc. Khách hàng trong nhóm vẫn giữ nguyên.") },
+                text = { Text("Nhóm biến khỏi bộ lọc. Hội viên trong nhóm vẫn giữ nguyên.") },
                 confirmButton = { TextButton(onClick = {
                     saveSegments(ctx, acc, mySegments(ctx, acc).filterNot { it.equals(d, true) }, hiddenSegments(ctx, acc) + d)
                     if (seg.equals(d, true)) seg = ""
@@ -259,7 +259,7 @@ internal fun CustomersTab(vm: AppVM, acc: String) {
             l == null -> SkeletonList()
             l.isEmpty() -> LazyColumn(Modifier.weight(1f)) {
                 item {
-                    EmptyState(Icons.Outlined.Contacts, "Chưa có khách hàng",
+                    EmptyState(Icons.Outlined.Contacts, "Chưa có hội viên",
                         "Bấm \"Nhập Excel\" với các cột: Họ tên, SĐT, Ngày sinh, Nhóm, Ghi chú (thêm cột Thẻ nếu cần: #vip #golfer). Hoặc \"Thêm SĐT\" để nhập tay.")
                 }
             }
@@ -354,7 +354,7 @@ private fun PersonSheet(vm: AppVM, acc: String, c: JSONObject, onDone: () -> Uni
     var confirmDel by remember { mutableStateOf(false) }
     ModalBottomSheet(onDismissRequest = onDone, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.padding(horizontal = 16.dp).verticalScroll(rememberScrollState())) {
-            Text(if (isNew) "Thêm khách hàng" else c.optString("name"), fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium,
+            Text(if (isNew) "Thêm hội viên" else c.optString("name"), fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (!isNew) {
                 val z = c.optString("zaloName").takeIf { it.isNotEmpty() && it != c.optString("name") }
@@ -447,7 +447,7 @@ private fun PersonSheet(vm: AppVM, acc: String, c: JSONObject, onDone: () -> Uni
     }
     if (confirmDel) AlertDialog(
         onDismissRequest = { confirmDel = false },
-        title = { Text("Xoá \"${c.optString("name")}\" khỏi danh sách khách?") },
+        title = { Text("Xoá \"${c.optString("name")}\" khỏi danh sách hội viên?") },
         text = { Text("Không ảnh hưởng tới bạn bè/tin nhắn Zalo.") },
         confirmButton = {
             TextButton(onClick = {
@@ -462,7 +462,7 @@ private fun PersonSheet(vm: AppVM, acc: String, c: JSONObject, onDone: () -> Uni
 // ---------------------------------------------------------------- birthdays
 
 private val BATCH_LABEL = mapOf(
-    "pending" to "Chờ duyệt", "approved" to "Đã duyệt", "queued" to "Đã gửi/đang gửi", "expired" to "Quá hạn — chưa gửi",
+    "pending" to "Chờ duyệt", "approved" to "Đã duyệt", "queued" to "Đã xử lý", "expired" to "Quá hạn — chưa gửi",
     "cancelled" to "Đã huỷ", "manual" to "Chỉ nhắc — gửi tay",
 )
 
@@ -486,14 +486,14 @@ internal fun BirthdaysTab(vm: AppVM, acc: String) {
             .onSuccess { vm.toast("Đã xếp hàng gửi chúc ${c.optString("name")}") }.onFailure { vm.toast(msg(it)) }
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
-        item { cfg?.let { BirthdayConfigCard(vm, acc, it, templates) { n -> cfg = n } } }
-        item { ManualBdayCard(vm, acc, cfg?.optString("groupConv").orEmpty()) }
+        item { cfg?.let { BirthdayConfigCard(vm, acc, it, templates) { n -> cfg = n; scope.launch { load() } } } }
+        item { ManualBdayCard(vm, acc, cfg?.optString("groupConv").orEmpty()) { scope.launch { load() } } }
         items(batches, key = { "b" + it.optString("day") }) { b -> BatchCard(vm, acc, b) { scope.launch { load() } } }
         item { SectionTitle("Sinh nhật 30 ngày tới") }
         val l = upcoming
         when {
             l == null -> item { SkeletonList(4) }
-            l.isEmpty() -> item { EmptyState(Icons.Outlined.Cake, "Chưa có sinh nhật trong 30 ngày tới", "Nhập ngày sinh ở tab Khách hàng (Excel hoặc nhập tay)") }
+            l.isEmpty() -> item { EmptyState(Icons.Outlined.Cake, "Chưa có sinh nhật trong 30 ngày tới", "Thêm ngày sinh trong danh sách phía trên") }
             else -> items(l, key = { "u" + it.optString("key") }) { c ->
                 val days = c.optInt("inDays")
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -527,7 +527,7 @@ internal fun BirthdaysTab(vm: AppVM, acc: String) {
 private fun BirthdayConfigCard(vm: AppVM, acc: String, cfg: JSONObject, templates: List<JSONObject>, onSaved: (JSONObject) -> Unit) {
     val scope = rememberCoroutineScope()
     var enabled by remember(cfg) { mutableStateOf(cfg.optBoolean("enabled")) }
-    var tid by remember(cfg) { mutableStateOf(cfg.optString("templateId")) }
+    var tid by remember(cfg) { mutableStateOf(if (cfg.optString("groupText").isBlank()) cfg.optString("templateId") else "") }
     var time by remember(cfg) { mutableStateOf(cfg.optString("time", "08:00")) }
     var lead by remember(cfg) { mutableStateOf(cfg.optInt("leadHours", 24).toString()) }
     var mode by remember(cfg) { mutableStateOf(cfg.optString("mode", "approve")) }
@@ -560,8 +560,9 @@ private fun BirthdayConfigCard(vm: AppVM, acc: String, cfg: JSONObject, template
     var remindTitle by remember(cfg) { mutableStateOf(cfg.optString("remindTitle")) }
     var remindOffsets by remember(cfg) { mutableStateOf(cfg.optString("remindOffsets").ifEmpty { "1d" }) }
     var remindText by remember(cfg) { mutableStateOf(cfg.optString("remindText")) }
-    var upcoming by remember { mutableStateOf<List<JSONObject>?>(null) }
+    var section by rememberSaveable { mutableIntStateOf(0) }
     var sendPrivate by remember(cfg) { mutableStateOf(cfg.optBoolean("sendPrivate", true)) }
+    var driveLink by remember(cfg) { mutableStateOf(cfg.optString("driveLink")) }
     var pickGroup by remember { mutableStateOf(0) } // 1 = nhóm chúc, 2 = nhóm báo cáo
     var groups by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var friends by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
@@ -569,50 +570,103 @@ private fun BirthdayConfigCard(vm: AppVM, acc: String, cfg: JSONObject, template
         groups = runCatching { Core.arr("conv.list", jo("acc" to acc, "filter" to "groups", "limit" to 1000)).map { it } }.getOrDefault(emptyList())
         friends = runCatching { Core.arr("conv.list", jo("acc" to acc, "filter" to "direct", "limit" to 1000)).map { it } }.getOrDefault(emptyList())
     }
+    suspend fun saveBirthday() = Core.obj("crm.bday_cfg_save", jo(
+        "acc" to acc,
+        "enabled" to enabled,
+        "templateId" to tid,
+        "time" to time,
+        "leadHours" to (lead.toIntOrNull() ?: 24),
+        "mode" to mode,
+        "groupConv" to groupConv,
+        "groupTitle" to groupTitle,
+        "reportConv" to reportConv,
+        "reportTitle" to reportTitle,
+        "groupText" to (if (tid.isBlank()) bdayEd.text else ""),
+        "groupFmt" to (if (tid.isBlank()) bdayEd.fmtJson() else org.json.JSONArray()),
+        "groupImages" to org.json.JSONArray(groupImages),
+        "reportText" to reportText,
+        "remindConv" to remindConv,
+        "remindTitle" to remindTitle,
+        "remindOffsets" to remindOffsets,
+        "remindText" to remindText,
+        "sendPrivate" to sendPrivate,
+        "driveLink" to driveLink
+    ))
     var pick by remember { mutableStateOf(false) }
     var open by rememberSaveable { mutableStateOf(!cfg.optBoolean("enabled")) }
+    var sendingToday by remember { mutableStateOf(false) }
     CardBox {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).pressable(onClick = { open = !open })) {
-                Text("Tự động chúc mừng sinh nhật", fontWeight = FontWeight.SemiBold)
-                val tname = templates.firstOrNull { it.optString("id") == tid }?.optString("name")
+                Text("Lịch chúc sinh nhật", fontWeight = FontWeight.SemiBold)
                 Text(
-                    if (!enabled) "Đang tắt" else "Nhắc trước ${lead}h · gửi lúc $time · " + (tname ?: "soạn câu chúc tại chỗ"),
+                    if (!enabled) "Đang tắt · Chạm để thiết lập" else when (mode) {
+                        "manual" -> "Chỉ nhắc · $time"
+                        "auto" -> "Tự gửi · $time"
+                        else -> "Cần duyệt · $time"
+                    },
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             Switch(enabled, { enabled = it; open = true })
         }
+        if (enabled) {
+            var background by remember { mutableStateOf(com.leha.zaleha.service.SyncService.enabled(ctx)) }
+            if (!background) {
+                Text("Đang tắt chạy nền. Lịch có thể bị trễ khi đóng ứng dụng.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                TextButton(onClick = {
+                    com.leha.zaleha.service.SyncService.setEnabled(ctx, true)
+                    background = true
+                }) { Text("Bật chạy nền") }
+            } else if (open && !com.leha.zaleha.service.SyncService.ignoringBattery(ctx)) {
+                TextButton(onClick = { com.leha.zaleha.service.SyncService.requestBatteryExemption(ctx) }) {
+                    Text("Kiểm tra giới hạn pin khi chạy nền")
+                }
+            }
+        }
         if (open) {
             Spacer(Modifier.height(8.dp))
-            val tname = templates.firstOrNull { it.optString("id") == tid }?.optString("name")
-            OutlinedButton(onClick = { pick = true }, Modifier.fillMaxWidth()) {
-                Icon(Icons.Outlined.Description, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
-                Text(tname?.let { "Mẫu: $it" } ?: "Mẫu tin (không bắt buộc — soạn câu chúc ở dưới là đủ)", maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("Lịch", "Lời chúc", "Nhắc & báo cáo").forEachIndexed { index, label ->
+                    FilterChip(section == index, { section = index }, { Text(label) })
+                }
             }
-            Text("Không cần mẫu: soạn câu chúc + thêm ảnh ngay bên dưới, bấm Lưu rồi Gửi ngay.", style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.height(6.dp))
+            if (section == 0) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TimeField("Giờ gửi", time, Modifier.weight(1f)) { time = it }
-                OutlinedTextField(lead, { lead = it.filter(Char::isDigit).take(2) }, Modifier.weight(1f).widthIn(min = 0.dp), label = { Text("Nhắc trước (giờ)") },
+                OutlinedTextField(lead, { lead = it.filter(Char::isDigit).take(2) }, Modifier.weight(1f).widthIn(min = 0.dp), label = { Text("Lập lịch trước (giờ)") },
                     singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
             }
             Spacer(Modifier.height(6.dp))
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-                listOf("approve" to "Duyệt rồi gửi", "auto" to "Tự gửi không cần duyệt", "manual" to "Chỉ nhắc, gửi tay").forEach { (k, l) ->
+                listOf("approve" to "Duyệt rồi gửi", "auto" to "Tự gửi", "manual" to "Chỉ nhắc").forEach { (k, l) ->
                     FilterChip(mode == k, { mode = k }, { Text(l) }, Modifier.padding(end = 6.dp))
                 }
             }
             OutlinedButton(onClick = { pickGroup = 1 }, Modifier.fillMaxWidth()) {
                 Icon(Icons.Outlined.Groups, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
-                Text(if (groupConv.isBlank()) "Đăng chúc vào nhóm: chưa chọn (gửi riêng từng người)" else "Đăng chúc vào nhóm: $groupTitle — kèm tag tên", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(if (groupConv.isBlank()) "Gửi riêng · Chọn nhóm" else "Nhóm chúc · $groupTitle", maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            OutlinedButton(onClick = { pickGroup = 2 }, Modifier.fillMaxWidth()) {
-                Icon(Icons.Outlined.Campaign, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
-                Text(if (reportConv.isBlank()) "Báo cáo sau khi gửi: chưa chọn nhóm" else "Báo cáo sau khi gửi vào: $reportTitle", maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (groupConv.isNotBlank()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Gửi thêm tin riêng cho người sinh nhật", fontWeight = FontWeight.SemiBold)
+                    Text("Tắt để chỉ đăng nhóm.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(sendPrivate, { sendPrivate = it })
             }
-            Text("Câu chúc đăng vào nhóm — soạn luôn tại đây, bôi đen chữ rồi chọn màu/đậm/nghiêng như ô soạn tin nhắn:", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Người ngoài nhóm vẫn được chúc theo tên. Tin riêng cần tìm được tài khoản Zalo.", style = MaterialTheme.typography.bodySmall)
+            }
+            }
+            if (section == 1) {
+            val tname = templates.firstOrNull { it.optString("id") == tid }?.optString("name")
+            OutlinedButton(onClick = { pick = true }, Modifier.fillMaxWidth()) {
+                Icon(Icons.Outlined.Description, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
+                Text(tname?.let { "Mẫu: $it" } ?: "Chọn mẫu định kỳ", maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (tid.isNotBlank()) {
+                TextButton(onClick = { tid = "" }) { Text("Chuyển sang tự soạn") }
+            } else {
             com.leha.zaleha.ui.components.RichFormatBar(bdayEd)
             OutlinedTextField(bdayEd.value, bdayEd::onValueChange, Modifier.fillMaxWidth().heightIn(min = 100.dp), minLines = 3,
                 placeholder = { Text("🎂 Chúc mừng sinh nhật {tag}! Chúc {ten} tuổi mới thật nhiều sức khoẻ và niềm vui 🎉") },
@@ -627,24 +681,15 @@ private fun BirthdayConfigCard(vm: AppVM, acc: String, cfg: JSONObject, template
             groupImages.forEach { im ->
                 Text("🖼 ${im.optString("name")}", style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Text("Biến: {tag} = tên được tag, {ten}, {ten_day_du}, {tuoi}, {ngay}. Không ghi {tag} thì tên tag tự đứng đầu câu.",
+            Text("Dùng {tag} để nhắc tên, {ten} cho tên thường, {ngay} cho ngày gửi. {tuoi} cần năm sinh.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            OutlinedTextField(reportText, { reportText = it }, Modifier.fillMaxWidth(), minLines = 2,
-                label = { Text("Câu báo cáo vào nhóm chỉ định (để trống = mẫu sẵn)") },
-                placeholder = { Text("🎂 Báo cáo sinh nhật {ngay}: đã chúc {danh_sach}. Chưa gửi: {chua_gui}") })
-            Text("Biến: {ngay}, {gio}, {danh_sach}, {chua_gui}, {so_luong}.",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Gửi thêm tin riêng cho người sinh nhật", fontWeight = FontWeight.SemiBold)
-                    Text("Cùng ảnh + câu chúc đã soạn ở trên. Tắt thì chỉ đăng nhóm.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Switch(sendPrivate, { sendPrivate = it })
             }
+            }
+            if (section == 2) {
             OutlinedButton(onClick = { pickGroup = 3 }, Modifier.fillMaxWidth()) {
                 Text("🔔 Nhắc sinh nhật vào: " + remindTitle.ifEmpty { "chưa chọn (nhóm hoặc người)" }, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("7d,3d,1d" to "7-3-1 ngày", "1d" to "Trước 1 ngày", "1d,3h" to "1 ngày + 3 giờ", "12h,1h" to "12h + 1h").forEach { (v, l) ->
                     FilterChip(remindOffsets == v, { remindOffsets = v }, { Text(l) })
                 }
@@ -657,46 +702,56 @@ private fun BirthdayConfigCard(vm: AppVM, acc: String, cfg: JSONObject, template
                 placeholder = { Text("🔔 {con_lai} nữa sinh nhật {danh_sach} ({ngay}) nhé!") })
             Text("Biến câu nhắc: {danh_sach}, {ngay}, {con_lai}, {so_luong}, {gio}. Mỗi mốc nhắc 1 lần cho mỗi ngày sinh nhật.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            OutlinedButton(onClick = {
-                scope.launch { upcoming = runCatching { Core.arr("crm.bday_upcoming", jo("acc" to acc, "days" to 90)).map { it } }.getOrDefault(emptyList()) }
-            }, Modifier.fillMaxWidth()) { Text("👀 Xem trước: ai sinh nhật trong 90 ngày tới (set 1 lần chạy cả 2-3 tháng)") }
-            upcoming?.let { list ->
-                if (list.isEmpty()) Text("90 ngày tới chưa có ai có ngày sinh trong dữ liệu. Nhập ngày sinh ở tab Mọi người / Excel thì app mới biết để chúc.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                else {
-                    Text("Sẽ tự chúc ${list.size} lượt trong 90 ngày tới:", fontWeight = FontWeight.SemiBold)
-                    list.take(30).forEach { u -> Text("🎂 ${u.optString("day")} — ${u.optString("name")}", style = MaterialTheme.typography.bodySmall) }
-                    if (list.size > 30) Text("… và ${list.size - 30} người nữa", style = MaterialTheme.typography.bodySmall)
-                }
+            OutlinedButton(onClick = { pickGroup = 2 }, Modifier.fillMaxWidth()) {
+                Icon(Icons.Outlined.Campaign, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
+                Text(if (reportConv.isBlank()) "Báo cáo sau khi gửi: chưa chọn nhóm" else "Báo cáo sau khi gửi vào: $reportTitle", maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Text("Đúng ngày sinh, đúng giờ gửi đã hẹn. Chỉ tag khi người đó thật sự có trong nhóm chúc; không có trong nhóm thì bỏ qua và ghi vào báo cáo, không tag nhầm.",
+            OutlinedTextField(reportText, { reportText = it }, Modifier.fillMaxWidth(), minLines = 2,
+                label = { Text("Câu báo cáo vào nhóm chỉ định (để trống = mẫu sẵn)") },
+                placeholder = { Text("🎂 Báo cáo sinh nhật {ngay}: đã chúc {danh_sach}. Chưa gửi: {chua_gui}") })
+            Text("Biến: {ngay}, {gio}, {danh_sach}, {chua_gui}, {so_luong}.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("Mỗi người chỉ nhận 1 lời chúc/ngày · cách nhau ≥ 8 giây · tối đa 150 tin/ngày (chỉnh ở Nhật ký).",
+            }
+            if (section == 1) {
+            OutlinedTextField(driveLink, { driveLink = it }, Modifier.fillMaxWidth(),
+                label = { Text("Link thư mục Drive thiệp sinh nhật (cả năm)") },
+                placeholder = { Text("https://drive.google.com/drive/folders/…") }, singleLine = true)
+            Text("Tên thiệp theo mẫu 20.12 - Nguyễn An.png. Cần quyền xem qua liên kết.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.height(6.dp))
+            OutlinedButton(onClick = {
+                scope.launch {
+                    runCatching {
+                        Core.obj("crm.bday_drive_scan", jo("acc" to acc, "link" to driveLink))
+                    }.onSuccess { vm.toast("Đã nhập ${it.optInt("files")} thiệp. Bấm Lưu để dùng thư mục này.") }
+                        .onFailure { vm.toast(it.message ?: "Lỗi") }
+                }
+            }, Modifier.fillMaxWidth()) { Text("☁️ Quét và nhập thiệp Drive") }
+            }
             Button(onClick = {
                 scope.launch {
                     runCatching {
-                        Core.obj("crm.bday_cfg_save", jo("acc" to acc, "enabled" to enabled, "templateId" to tid, "time" to time, "leadHours" to (lead.toIntOrNull() ?: 24), "mode" to mode, "groupConv" to groupConv, "groupTitle" to groupTitle, "reportConv" to reportConv, "reportTitle" to reportTitle, "groupText" to bdayEd.text, "groupFmt" to bdayEd.fmtJson(), "groupImages" to org.json.JSONArray(groupImages), "reportText" to reportText, "remindConv" to remindConv, "remindTitle" to remindTitle, "remindOffsets" to remindOffsets, "remindText" to remindText, "sendPrivate" to sendPrivate))
+                        saveBirthday()
                     }.onSuccess { vm.toast("Đã lưu cài đặt sinh nhật"); open = false; onSaved(it) }.onFailure { vm.toast(msg(it)) }
                 }
             }, Modifier.fillMaxWidth()) { Text("Lưu") }
-            FilledTonalButton(onClick = {
+            FilledTonalButton(enabled = !sendingToday, onClick = {
+                sendingToday = true
                 scope.launch {
                     runCatching {
-                        Core.obj("crm.bday_cfg_save", jo("acc" to acc, "enabled" to enabled, "templateId" to tid, "time" to time, "leadHours" to (lead.toIntOrNull() ?: 24), "mode" to mode, "groupConv" to groupConv, "groupTitle" to groupTitle, "reportConv" to reportConv, "reportTitle" to reportTitle, "groupText" to bdayEd.text, "groupFmt" to bdayEd.fmtJson(), "groupImages" to org.json.JSONArray(groupImages), "reportText" to reportText, "remindConv" to remindConv, "remindTitle" to remindTitle, "remindOffsets" to remindOffsets, "remindText" to remindText, "sendPrivate" to sendPrivate))
-                        val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
-                        Core.call("crm.bday_batches", jo("acc" to acc))
-                        Core.call("crm.bday_approve", jo("acc" to acc, "day" to today))
-                    }.onSuccess { vm.toast("Đã gửi chúc hôm nay ngay") }.onFailure { vm.toast(msg(it)) }
-                }
-            }, Modifier.fillMaxWidth()) { Text("Gửi ngay (sinh nhật hôm nay)") }
+                        val saved = saveBirthday()
+                        val result = Core.obj("crm.bday_now", jo("acc" to acc))
+                        onSaved(saved)
+                        open = false
+                        result.optInt("count")
+                    }.onSuccess { vm.toast("Đã xếp gửi cho $it người. Xem báo cáo hôm nay.") }.onFailure { vm.toast(msg(it)) }
+                }.invokeOnCompletion { sendingToday = false }
+            }, modifier = Modifier.fillMaxWidth()) { Text(if (sendingToday) "Đang xử lý…" else "Gửi ngay cho sinh nhật hôm nay") }
         }
     }
     if (pick) TemplatePickerSheet(acc, onDismiss = { pick = false }) { t -> tid = t.optString("id"); pick = false }
     if (pickGroup != 0) {
         ModalBottomSheet(onDismissRequest = { pickGroup = 0 }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-            Text(if (pickGroup == 1) "Chọn nhóm đăng chúc sinh nhật" else "Chọn nhóm nhận báo cáo", fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+            Text(when (pickGroup) { 1 -> "Nhóm nhận lời chúc"; 3 -> "Nơi nhận nhắc lịch"; else -> "Nhóm nhận báo cáo" }, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             LazyColumn(Modifier.fillMaxHeight(0.92f)) {
                 item {
                     Row(Modifier.fillMaxWidth().clickable {
@@ -704,14 +759,16 @@ private fun BirthdayConfigCard(vm: AppVM, acc: String, cfg: JSONObject, template
                         pickGroup = 0
                     }.padding(horizontal = 16.dp, vertical = 12.dp)) { Text("Không chọn", color = MaterialTheme.colorScheme.error) }
                 }
-                items(groups.size) { i ->
-                    val g = groups[i]
+                val choices = if (pickGroup == 3) groups + friends else groups
+                items(choices.size) { i ->
+                    val g = choices[i]
                     Row(Modifier.fillMaxWidth().clickable {
                         if (pickGroup == 1) { groupConv = g.optString("id"); groupTitle = g.optString("title") }
+                        else if (pickGroup == 3) { remindConv = g.optString("id"); remindTitle = g.optString("title") }
                         else { reportConv = g.optString("id"); reportTitle = g.optString("title") }
                         pickGroup = 0
                     }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Avatar(g.optString("title"), g.optString("id"), 36.dp, group = true, acc = acc)
+                        Avatar(g.optString("title"), g.optString("id"), 36.dp, group = g.optString("id").startsWith("g_"), acc = acc)
                         Spacer(Modifier.width(10.dp))
                         Text(g.optString("title"), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
@@ -741,11 +798,12 @@ private fun BatchCard(vm: AppVM, acc: String, b: JSONObject, onChanged: () -> Un
             Pill(BATCH_LABEL[status] ?: status, bg, fg)
         }
         Text("Giờ gửi: " + Fmt.full(b.optLong("sendAt")), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        b.optString("result").takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         items.forEach { i ->
             val k = i.optString("key")
             val hasConv = !i.isNull("conv")
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(include[k] == true && hasConv, { include[k] = it }, enabled = editable && hasConv)
+                Checkbox(include[k] == true, { include[k] = it }, enabled = editable)
                 Text(i.optString("name"), Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 when {
                     !hasConv -> Pill(i.optString("reason").ifEmpty { "Chưa khớp Zalo" }, MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.onSurfaceVariant)
@@ -865,7 +923,7 @@ private fun RelayConfigCard(vm: AppVM, acc: String, cfg: JSONObject, onSaved: (J
                 Icon(Icons.Outlined.Groups, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
                 Text(if (group.isEmpty()) "Chọn nhóm chung nhận tin" else "Nhóm chung: $groupName", maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Text("Mỗi tin đến (người gửi, giờ, nội dung) được gửi vào nhóm này. Bạn đọc ở nhóm và chỉ đạo; trợ lý trả lời khách trong hội thoại gốc.",
+            Text("Mỗi tin đến (người gửi, giờ, nội dung) được gửi vào nhóm này. Bạn đọc ở nhóm và chỉ đạo; trợ lý trả lời hội viên trong hội thoại gốc.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             SwitchRow(null, "Chuyển cả tin trong nhóm Zalo", null, fwdGroups) { fwdGroups = it }
             Text("Tự trả lời (chỉ câu chào mẫu đã duyệt, không tự soạn)", style = MaterialTheme.typography.labelMedium)
@@ -887,7 +945,7 @@ private fun RelayConfigCard(vm: AppVM, acc: String, cfg: JSONObject, onSaved: (J
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(cooldown, { cooldown = it.filter(Char::isDigit).take(3) }, Modifier.weight(1f).widthIn(min = 0.dp),
                         label = { Text("Chào lại sau (giờ)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                    Text("Mỗi khách chỉ nhận câu chào 1 lần trong khoảng này.", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
+                    Text("Mỗi hội viên chỉ nhận câu chào 1 lần trong khoảng này.", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }

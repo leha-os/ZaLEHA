@@ -76,8 +76,8 @@ fun CrmScreen(vm: AppVM, acc: String, initialTab: String? = null) {
         mutableIntStateOf(when (initialTab) { "birthday" -> 1; "calendar" -> 2; "friends" -> 3; "relay" -> 4; "jobs" -> 5; "templates" -> 6; "log" -> 7; else -> 0 })
     }
     Column(Modifier.fillMaxSize()) {
-        SimpleTopBar("Công cụ", { vm.pop() })
-        ScrollableTabRow(selectedTabIndex = tab, edgePadding = 12.dp, containerColor = Color.Transparent) {
+        SimpleTopBar(if (initialTab == null) "Công cụ" else CRM_TABS[tab], { vm.pop() })
+        if (initialTab == null) ScrollableTabRow(selectedTabIndex = tab, edgePadding = 12.dp, containerColor = Color.Transparent) {
             CRM_TABS.forEachIndexed { i, t -> Tab(tab == i, { tab = i }, text = { Text(t) }) }
         }
         Box(Modifier.weight(1f)) {
@@ -400,7 +400,7 @@ private fun Modifier.semanticsDesc(d: String): Modifier = this.semantics { conte
 fun JobEditorScreen(vm: AppVM, acc: String, id: String?) {
     val scope = rememberCoroutineScope()
     var name by rememberSaveable { mutableStateOf("") }
-    var kind by rememberSaveable { mutableStateOf("birthday") }
+    var kind by rememberSaveable { mutableStateOf("once") }
     var time by rememberSaveable { mutableStateOf("08:00") }
     var date by rememberSaveable { mutableStateOf(Fmt.date(System.currentTimeMillis())) }
     var mday by rememberSaveable { mutableStateOf("1") }
@@ -452,11 +452,11 @@ fun JobEditorScreen(vm: AppVM, acc: String, id: String?) {
         SimpleTopBar(if (id == null) "Lịch gửi mới" else "Sửa lịch gửi", { vm.pop() })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
             OutlinedTextField(name, { name = it.take(60) }, Modifier.fillMaxWidth(), label = { Text("Tên lịch") }, singleLine = true,
-                placeholder = { Text("VD: Chúc mừng sinh nhật khách VIP") })
+                placeholder = { Text("VD: Chúc mừng sinh nhật hội viên VIP") })
             Spacer(Modifier.height(12.dp))
             Text("Lặp lại", style = MaterialTheme.typography.labelLarge)
             FlowRowCompat {
-                KIND_LABELS.forEach { (k, l) -> FilterChip(kind == k, { kind = k }, { Text(l) }, Modifier.padding(end = 6.dp)) }
+                KIND_LABELS.filterKeys { it != "birthday" || kind == "birthday" }.forEach { (k, l) -> FilterChip(kind == k, { kind = k }, { Text(l) }, Modifier.padding(end = 6.dp)) }
             }
             Spacer(Modifier.height(8.dp))
             // Short fields share a row (time + date/day).

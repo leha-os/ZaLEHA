@@ -129,7 +129,7 @@ fun Root(vm: AppVM, reduceMotion: Boolean, bio: Bio) {
                 vm.appLocked -> AppLockGate(vm, bio)
                 vm.accounts.isEmpty() -> LoginScreen(vm, onBack = null)
                 vm.isLocked(vm.active) -> LockScreen(vm, vm.active!!, bio)
-                else -> NavHost(vm, reduceMotion, bio)
+                else -> { AutoUpdateNotice(vm, snackbar); NavHost(vm, reduceMotion, bio) }
             }
           }
         }

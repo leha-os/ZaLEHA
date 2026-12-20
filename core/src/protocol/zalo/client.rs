@@ -487,9 +487,12 @@ impl ZaloClient {
             p.insert("desc".into(), json!(if idx == 0 && !multi { caption } else { "" }));
             p.insert("width".into(), json!(f.width));
             p.insert("height".into(), json!(f.height));
-            if t.group { p.insert("grid".into(), json!(t.id)); p.insert("oriUrl".into(), up.get("normalUrl").cloned().unwrap_or(Value::Null)); }
+            let original = ["oriUrl","originUrl","rawUrl","hdUrl","normalUrl"].iter()
+                .find_map(|key| up.get(*key)?.as_str().filter(|u| !u.is_empty()))
+                .ok_or_else(|| anyhow!("Máy chủ không trả liên kết ảnh"))?;
+            if t.group { p.insert("grid".into(), json!(t.id)); p.insert("oriUrl".into(), json!(original)); }
             else { p.insert("toid".into(), json!(t.id)); p.insert("normalUrl".into(), up.get("normalUrl").cloned().unwrap_or(Value::Null)); }
-            p.insert("rawUrl".into(), up.get("normalUrl").cloned().unwrap_or(Value::Null));
+            p.insert("rawUrl".into(), json!(original));
             p.insert("hdUrl".into(), up.get("hdUrl").cloned().unwrap_or(Value::Null));
             p.insert("thumbUrl".into(), up.get("thumbUrl").cloned().unwrap_or(Value::Null));
             p.insert("hdSize".into(), json!(f.size.to_string()));

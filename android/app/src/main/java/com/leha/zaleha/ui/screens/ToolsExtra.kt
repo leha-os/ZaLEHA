@@ -47,20 +47,21 @@ private suspend fun copyToCache(ctx: android.content.Context, uri: android.net.U
 
 /** Sinh nhật nhập tay / Excel: người trong nhóm chưa kết bạn vẫn chúc + tag được. */
 @Composable
-internal fun ManualBdayCard(vm: AppVM, acc: String, groupConv: String) {
+internal fun ManualBdayCard(vm: AppVM, acc: String, groupConv: String, onChanged: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var list by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var paste by remember { mutableStateOf("") }
     var show by remember { mutableStateOf(false) }
     var editM by remember { mutableStateOf<JSONObject?>(null) }
+    var q by remember { mutableStateOf("") }
     suspend fun load() { list = runCatching { Core.arr("crm.bday_manual", jo("acc" to acc)).map { it } }.getOrDefault(emptyList()) }
-    LaunchedEffect(acc) { runCatching { Core.obj("crm.bday_manual_rematch", jo("acc" to acc)) }; load() }
+    LaunchedEffect(acc) { load() }
     val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch {
             val (path, name) = copyToCache(ctx, uri) ?: run { vm.toast("Không đọc được file"); return@launch }
             runCatching { Core.obj("crm.bday_manual_import", jo("acc" to acc, "path" to path, "name" to name, "groupConv" to groupConv)) }
-                .onSuccess { vm.toast("Đã nhập ${it.optInt("added")} người · khớp Zalo ${it.optInt("matched")}"); load() }
+                .onSuccess { vm.toast("Đã nhập ${it.optInt("added")} người · khớp Zalo ${it.optInt("matched")}"); load(); onChanged() }
                 .onFailure { vm.toast(errMsg(it)) }
         }
     }
@@ -68,8 +69,8 @@ internal fun ManualBdayCard(vm: AppVM, acc: String, groupConv: String) {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Sinh nhật nhập tay / Excel", fontWeight = FontWeight.SemiBold)
-                    Text("Quét file lưu thành lịch sinh nhật — chúc/nhắc như lịch cá nhân. Đã có ${list.size} người, khớp Zalo ${list.count { it.optString("uid").isNotEmpty() }}.",
+                    Text("Danh sách sinh nhật", fontWeight = FontWeight.SemiBold)
+                    Text("${list.size} người, khớp Zalo ${list.count { it.optString("uid").isNotEmpty() }}.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 TextButton(onClick = { show = !show }) { Text(if (show) "Thu gọn" else "Mở") }
@@ -77,19 +78,19 @@ internal fun ManualBdayCard(vm: AppVM, acc: String, groupConv: String) {
             if (show) {
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(paste, { paste = it }, Modifier.fillMaxWidth(), minLines = 3,
-                    label = { Text("Dán nhiều dòng: Tên | dd/mm (chỉ ngày/tháng)") },
+                    label = { Text("Tên | dd/mm | SĐT (nếu có)") },
                     placeholder = { Text("Nguyễn Văn A | 15/03\nTrần Thị B | 02/11") })
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = {
                         val rows = JSONArray()
                         paste.lines().map { it.trim() }.filter { it.isNotEmpty() }.forEach { line ->
                             val p = line.split("|", ",", "\t").map { it.trim() }
-                            if (p.size >= 2) rows.put(jo("name" to p[0], "birthday" to p[1]))
+                            if (p.size >= 2) rows.put(jo("name" to p[0], "birthday" to p[1], "phone" to p.getOrNull(2).orEmpty()))
                         }
                         if (rows.length() == 0) { vm.toast("Chưa có dòng hợp lệ"); return@Button }
                         scope.launch {
                             runCatching { Core.obj("crm.bday_manual_save", jo("acc" to acc, "rows" to rows, "groupConv" to groupConv)) }
-                                .onSuccess { vm.toast("Đã thêm ${it.optInt("added")} · khớp Zalo ${it.optInt("matched")}"); paste = ""; load() }
+                                .onSuccess { vm.toast("Đã thêm ${it.optInt("added")} · khớp Zalo ${it.optInt("matched")}"); paste = ""; load(); onChanged() }
                                 .onFailure { vm.toast(errMsg(it)) }
                         }
                     }) { Text("Thêm tất cả") }
@@ -100,22 +101,26 @@ internal fun ManualBdayCard(vm: AppVM, acc: String, groupConv: String) {
                 OutlinedButton(onClick = {
                     scope.launch {
                         runCatching { Core.obj("crm.bday_manual_rematch", jo("acc" to acc)) }
-                            .onSuccess { vm.toast("Đã quét khớp ${it.optInt("matched")}/${it.optInt("total")} người"); load() }
+                            .onSuccess { vm.toast("Đã quét khớp ${it.optInt("matched")}/${it.optInt("total")} người"); load(); onChanged() }
                             .onFailure { vm.toast(errMsg(it)) }
                     }
-                }) { Icon(Icons.Outlined.PersonSearch, null); Spacer(Modifier.width(6.dp)); Text("Quét khớp lại với thành viên nhóm") }
+                }) { Icon(Icons.Outlined.PersonSearch, null); Spacer(Modifier.width(6.dp)); Text("Tìm Zalo theo nhóm và SĐT") }
                 Text("File Excel: cột Tên | Ngày sinh | SĐT. Chưa khớp vẫn đăng chúc trong nhóm theo tên, khớp rồi thì tag được.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                list.take(50).forEach { m ->
+                OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(),
+                    label = { Text("Tìm trong ${list.size} người") }, singleLine = true)
+                list.filter { q.isBlank() || it.optString("name").contains(q, true) || it.optString("birthday").contains(q) }
+                    .sortedBy { it.optString("birthday").takeLast(2) + it.optString("birthday").take(2) }
+                    .forEach { m ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(m.optString("name"), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(m.optString("birthday") + if (m.optString("uid").isEmpty()) " · chưa khớp (vẫn chúc theo tên)" else " · đã khớp, tag được",
+                            Text(m.optString("birthday") + if (m.optString("uid").isEmpty()) " · chưa khớp (vẫn chúc theo tên)" else " · đã khớp Zalo",
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         IconButton(onClick = { editM = m }) { Icon(Icons.Outlined.Edit, "Sửa") }
                         IconButton(onClick = {
-                            scope.launch { runCatching { Core.call("crm.bday_manual_delete", jo("acc" to acc, "id" to m.optString("id"))) }; load() }
+                            scope.launch { runCatching { Core.call("crm.bday_manual_delete", jo("acc" to acc, "id" to m.optString("id"))) }; load(); onChanged() }
                         }) { Icon(Icons.Outlined.Delete, "Xoá") }
                     }
                 }
@@ -135,7 +140,7 @@ internal fun ManualBdayCard(vm: AppVM, acc: String, groupConv: String) {
                 Button(onClick = {
                     scope.launch {
                         runCatching { Core.call("crm.bday_manual_update", jo("acc" to acc, "id" to m.optString("id"), "name" to name, "birthday" to bday, "phone" to phone)) }
-                            .onSuccess { vm.toast("Đã cập nhật"); editM = null; load() }.onFailure { vm.toast(errMsg(it)) }
+                            .onSuccess { vm.toast("Đã cập nhật"); editM = null; load(); onChanged() }.onFailure { vm.toast(errMsg(it)) }
                     }
                 }, Modifier.fillMaxWidth()) { Text("Lưu") }
                 Spacer(Modifier.height(32.dp))
@@ -187,7 +192,7 @@ internal fun FriendAutoTab(vm: AppVM, acc: String) {
                     OutlinedButton(onClick = { pickGroup = true }) { Icon(Icons.Outlined.Add, null); Spacer(Modifier.width(6.dp)); Text("Thêm nhóm được tự xác nhận") }
                 }
             }
-            item { SwitchRow(Icons.Outlined.Phone, "Số điện thoại đã biết trước", "Số đó đã có trong danh bạ/khách hàng của bạn", c.optBoolean("knownPhone")) { save(jo("knownPhone" to it)) } }
+            item { SwitchRow(Icons.Outlined.Phone, "Số điện thoại đã biết trước", "Số đó đã có trong danh bạ/hội viên của bạn", c.optBoolean("knownPhone")) { save(jo("knownPhone" to it)) } }
             item { SwitchRow(Icons.Outlined.Cake, "Người trong lịch sinh nhật", "Đã khớp Zalo hoặc trùng SĐT trong lịch sinh nhật", c.optBoolean("inBirthday")) { save(jo("inBirthday" to it)) } }
             item { SwitchRow(Icons.Outlined.People, "Tất cả mọi người", "Ai gửi lời mời cũng tự đồng ý", c.optBoolean("all")) { save(jo("all" to it)) } }
             item {

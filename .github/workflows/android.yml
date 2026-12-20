@@ -1,0 +1,77 @@
+name: ZaLEHA Android
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', 'docs/**']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: |
+          python3 ci/version.py >> "$GITHUB_ENV"
+          sdkmanager "platforms;android-34" "build-tools;34.0.0" "ndk;27.2.12479018"
+      - run: bash ci/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ZaLEHA-test
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unsigned
+          path: android/app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+  release:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && github.repository == 'leha-os/ZaLEHA'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: unsigned
+      - name: Check signing configuration
+        id: config
+        env:
+          READY: ${{ secrets.KEYSTORE_BASE64 != '' && secrets.KEY_ALIAS != '' && secrets.KEY_PASSWORD != '' && secrets.STORE_PASSWORD != '' && vars.CERT_SHA256 != '' }}
+        run: |
+          echo "ready=$READY" >> "$GITHUB_OUTPUT"
+          if [[ "$READY" != true ]]; then echo "::notice::Chưa cấu hình ký. Chỉ lưu bản dựng trong Actions."; fi
+          python3 ci/version.py >> "$GITHUB_ENV"
+      - if: steps.config.outputs.ready == 'true'
+        run: sdkmanager "build-tools;34.0.0"
+      - if: steps.config.outputs.ready == 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          CERT_SHA256: ${{ vars.CERT_SHA256 }}
+        run: bash ci/sign.sh
+      - if: steps.config.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          [[ "$head" == "$GITHUB_SHA" ]] || exit 0
+          gh release create "v$VERSION_NAME" --target "$GITHUB_SHA" --title "ZaLEHA $VERSION_NAME" --generate-notes ZaLEHA-arm64.apk update.json SHA256SUMS.txt

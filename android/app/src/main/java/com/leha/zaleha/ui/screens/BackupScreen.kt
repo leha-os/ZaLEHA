@@ -74,9 +74,9 @@ fun BackupScreen(vm: AppVM) {
                 report = "Đã xuất Excel ($label):\n" +
                     "• Danh bạ: ${r.optInt("contacts")} người, ${r.optInt("withPhone")} có SĐT\n" +
                     "• Nhóm: ${r.optInt("groups")} · thành viên nhóm: ${r.optInt("members")}\n" +
-                    "• Khách hàng CRM: ${r.optInt("customers")}" +
+                    "• Hội viên CRM: ${r.optInt("customers")}" +
                     (if (xlMsgs) "\n• Tin nhắn: ${r.optInt("messages")}" else "") +
-                    "\n\nKhôi phục sang Zalo mới: đăng nhập tài khoản mới → CRM → Khách hàng → Nhập Excel → chọn tệp này → Khớp Zalo → Kết bạn."
+                    "\n\nKhôi phục sang Zalo mới: đăng nhập tài khoản mới → CRM → Hội viên → Nhập Excel → chọn tệp này → Khớp Zalo → Kết bạn."
             }.onFailure { vm.toast("Xuất Excel lỗi: ${it.message}") }
             busy = null
         }
@@ -138,7 +138,7 @@ fun BackupScreen(vm: AppVM) {
 
             SectionTitle("Xuất Excel (chuyển sang Zalo khác)")
             Text(
-                "Xuất danh bạ, số điện thoại, ngày sinh, nhóm, thành viên nhóm và khách hàng CRM ra tệp Excel (.xlsx). " +
+                "Xuất danh bạ, số điện thoại, ngày sinh, nhóm, thành viên nhóm và hội viên CRM ra tệp Excel (.xlsx). " +
                     "Dùng để gửi kế toán/lưu trữ, hoặc nạp vào một tài khoản Zalo khác để kết bạn lại.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(20.dp, 4.dp),
             )

@@ -50,7 +50,7 @@ object Notifier {
         val intent = Intent(ctx, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra(EXTRA_ACC, acc)
-            putExtra(EXTRA_CRM, if (kind == "birthday") "birthday" else "log")
+            putExtra(EXTRA_CRM, when (kind) { "birthday", "calendar" -> kind; else -> "log" })
         }
         // Unique id per report: a birthday notice must not overwrite (or be
         // overwritten by) the next CRM report.
@@ -58,7 +58,7 @@ object Notifier {
         val pi = PendingIntent.getActivity(ctx, req, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val n = NotificationCompat.Builder(ctx, CHANNEL_CRM)
             .setSmallIcon(R.drawable.ic_notify)
-            .setContentTitle(if (kind == "birthday") "Sinh nhật · $accLabel" else "Báo cáo CRM · $accLabel")
+            .setContentTitle(when (kind) { "birthday" -> "Sinh nhật · $accLabel"; "calendar" -> "Lịch cá nhân · $accLabel"; else -> "Báo cáo · $accLabel" })
             .setContentText(text)
             .setSubText("Tài khoản: $accLabel")
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))

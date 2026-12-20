@@ -446,6 +446,7 @@ pub fn call(method: &str, a: &Value) -> Result<Value> {
             }
             let conv = s(a, "conv")?.to_string();
             let start = i(a, "start", 0);
+            if start <= crate::util::now_ms() { return Err(anyhow!("Chọn giờ nhắc hẹn trong tương lai")); }
             let r = sess.remote_wait("reminder", json!({"conv": conv, "title": title, "start": start, "repeat": i(a, "repeat", 0)}))?;
             // Also arm a local alarm: ZaLEHA itself must remind, not only Zalo.
             if start > crate::util::now_ms() {
@@ -463,7 +464,7 @@ pub fn call(method: &str, a: &Value) -> Result<Value> {
             let sess = c.session(s(a, "acc")?)?;
             let conv = s(a, "conv")?.to_string();
             let (lat, lng) = (a.get("lat").and_then(|v| v.as_f64()).unwrap_or(0.0), a.get("lng").and_then(|v| v.as_f64()).unwrap_or(0.0));
-            if lat == 0.0 && lng == 0.0 {
+            if !(-90.0..=90.0).contains(&lat) || !(-180.0..=180.0).contains(&lng) || (lat == 0.0 && lng == 0.0) || a["lat"].as_f64().is_none() || a["lng"].as_f64().is_none() {
                 return Err(anyhow!("Chưa lấy được vị trí"));
             }
             let label = so(a, "label").unwrap_or_else(|| "Vị trí của tôi".into());
@@ -500,6 +501,10 @@ pub fn call(method: &str, a: &Value) -> Result<Value> {
                     Ok(json!({"native": true, "result": r}))
                 }
                 Err(e) => {
+                    let reason = e.to_string();
+                    if !reason.contains("Zalo lỗi") && !reason.contains("HTTP 4") && !reason.contains("không hợp lệ") {
+                        return Err(anyhow!("Chưa xác nhận được vị trí. Kiểm tra cuộc trò chuyện trước khi gửi lại."));
+                    }
                     let text = format!("📍 {label}\nhttps://maps.google.com/?q={lat:.6},{lng:.6}");
                     let sent = sess.send_text(&conv, &text, None)?;
                     Ok(json!({"native": false, "error": e.to_string(), "result": sent}))
@@ -1025,8 +1030,10 @@ pub fn call(method: &str, a: &Value) -> Result<Value> {
         }
         "crm.bday_cfg" => Ok(crate::crm::birthday::config(&*c.session(s(a, "acc")?)?)),
         "crm.bday_cfg_save" => Ok(crate::crm::birthday::save_config(&*c.session(s(a, "acc")?)?, a)?),
+        "crm.bday_now" => crate::crm::birthday::send_now(&c.session(s(a, "acc")?)?),
         "crm.bday_batches" => {
             let sess = c.session(s(a, "acc")?)?;
+
             crate::crm::birthday::tick(&sess, crate::util::now_ms());
             Ok(json!(crate::crm::birthday::batches(&sess)?))
         }
@@ -1058,6 +1065,7 @@ pub fn call(method: &str, a: &Value) -> Result<Value> {
         "crm.friend_cfg_save" => Ok(crate::crm::friend::save_config(&*c.session(s(a, "acc")?)?, a)?),
         "crm.friend_run" => Ok(crate::crm::friend::run(&c.session(s(a, "acc")?)?)?),
         "crm.friend_requests" => Ok(c.session(s(a, "acc")?)?.remote_wait("friend_requests", json!({}))?),
+        "crm.bday_drive_scan" => Ok(crate::crm::drive::scan(&*c.session(s(a, "acc")?)?, so(a, "link").as_deref().unwrap_or(""))?),
         "crm.bday_upcoming" => Ok(crate::crm::birthday::upcoming(&*c.session(s(a, "acc")?)?, i(a, "days", 90))?),
         "crm.bday_approve" => {
             let sess = c.session(s(a, "acc")?)?;

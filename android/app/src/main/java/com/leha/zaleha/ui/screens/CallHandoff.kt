@@ -30,9 +30,7 @@ internal const val CALL_LIMIT_TEXT =
  * Chain (1-1, Zalo installed), first intent that starts wins:
  *   video only, BEST-EFFORT / UNVERIFIED on device (no documented video
  *   variant exists): zalo://call/<phone>?video=1, then zalo://videocall/<phone>
- *   (or zalo://call?uid=<uid>&video=1 when no phone is known). If Zalo ignores
- *   the video hint the voice call link below still starts a call and the user
- *   can enable the camera in Zalo; a toast says so.
+ *   (or zalo://call?uid=<uid>&video=1 when no phone is known). Video requests skip voice-only links.
  *   1. zalo://call/<84phone>            (direct call screen)
  *   2. zalo://call?uid=<uid>            (undocumented guess, phone unknown/hidden)
  *   3. zalo://conversation?uid=<uid>    (chat open; toast tells user to tap call)
@@ -45,7 +43,7 @@ internal const val CALL_LIMIT_TEXT =
  * not that it honoured the deep link. The video variants and the uid/group
  * variants are unverified until tested on a real device with Zalo installed.
  */
-private enum class CallOutcome { DIRECT, VOICE_DOWNGRADE, CONVERSATION, ZALO_HOME }
+private enum class CallOutcome { DIRECT, CONVERSATION, ZALO_HOME }
 
 /** "0901 234 567" / "+84 901…" / "0084…" -> "84901…"; other countries keep digits. */
 internal fun normalizeCallPhone(raw: String): String {
@@ -104,7 +102,7 @@ internal fun handoffZaloCall(
 
     if (!zaloInstalled) {
         // Only here is a plain phone call an honest fallback.
-        val dialed = if (!isGroup && phone != null) {
+        val dialed = if (!video && !isGroup && phone != null) {
             val local = if (phone.startsWith("84") && phone.length == 11) {
                 "0" + phone.drop(2)
             } else {
@@ -156,9 +154,10 @@ internal fun handoffZaloCall(
                 uid?.let { add(zaloView("zalo://call?uid=$it&video=1") to CallOutcome.DIRECT) }
             }
         }
-        val voiceOutcome = if (video) CallOutcome.VOICE_DOWNGRADE else CallOutcome.DIRECT
-        phone?.let { add(zaloView("zalo://call/$it") to voiceOutcome) }
-        uid?.let { add(zaloView("zalo://call?uid=$it") to voiceOutcome) }
+        if (!video) {
+            phone?.let { add(zaloView("zalo://call/$it") to CallOutcome.DIRECT) }
+            uid?.let { add(zaloView("zalo://call?uid=$it") to CallOutcome.DIRECT) }
+        }
         uid?.let { add(zaloView("zalo://conversation?uid=$it") to CallOutcome.CONVERSATION) }
         phone?.let { add(zaloView("https://zalo.me/$it") to CallOutcome.CONVERSATION) }
         pm.getLaunchIntentForPackage(ZALO_PKG)?.let {
@@ -170,10 +169,6 @@ internal fun handoffZaloCall(
         when (outcome) {
             // Direct call link: Zalo's call screen is the feedback, stay silent.
             CallOutcome.DIRECT -> Unit
-            CallOutcome.VOICE_DOWNGRADE -> toast(
-                "Chưa mở được gọi video trực tiếp — đang gọi thoại cho $who, " +
-                    "bấm biểu tượng camera trong Zalo để bật video",
-            )
             CallOutcome.CONVERSATION -> toast("Đã mở Zalo — bấm biểu tượng $kind để gọi $who")
             CallOutcome.ZALO_HOME -> toast(
                 "Không mở được cuộc gọi Zalo trực tiếp — đã mở Zalo, " +

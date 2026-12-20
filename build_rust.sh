@@ -16,7 +16,7 @@ export RANLIB_aarch64_linux_android="$TC/llvm-ranlib"
 export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$CC_aarch64_linux_android"
 export CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384"
 cd "$ROOT/core"
-cargo build --release --lib --target aarch64-linux-android
+cargo build --locked --release --lib --target aarch64-linux-android
 OUT="$ROOT/android/app/src/main/jniLibs/arm64-v8a"
 mkdir -p "$OUT"
 cp target/aarch64-linux-android/release/libzaleha_core.so "$OUT/"

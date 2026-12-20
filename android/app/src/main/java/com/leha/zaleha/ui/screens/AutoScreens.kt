@@ -129,15 +129,15 @@ fun AiHubScreen(vm: AppVM, acc: String) {
         SimpleTopBar("AI & tự động", { vm.pop() })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             SectionTitle("Trí tuệ nhân tạo (Google Gemini)")
-            SettingRow(Icons.Outlined.Key, "Khoá API & trả lời tự động", "Khoá Gemini, model, AI tự trả lời khách", onClick = { vm.push(Screen.AiSettings(acc)) })
-            SettingRow(Icons.Outlined.Sell, "Gắn nhãn khách & tóm tắt nhóm", "Hỏi giá, chốt đơn, khiếu nại… · tóm tắt nhóm dài", onClick = { vm.push(Screen.AiLabels(acc)) })
-            SettingRow(Icons.Outlined.Receipt, "Đọc ảnh chuyển khoản", "Lấy số tiền, nội dung, ngân hàng → ghi chú khách", onClick = { vm.push(Screen.AiReceipt(acc)) })
+            SettingRow(Icons.Outlined.Key, "Khoá API & trả lời tự động", "Khoá Gemini, model, AI tự trả lời hội viên", onClick = { vm.push(Screen.AiSettings(acc)) })
+            SettingRow(Icons.Outlined.Sell, "Gắn nhãn hội viên & tóm tắt nhóm", "Hỏi giá, chốt đơn, khiếu nại… · tóm tắt nhóm dài", onClick = { vm.push(Screen.AiLabels(acc)) })
+            SettingRow(Icons.Outlined.Receipt, "Đọc ảnh chuyển khoản", "Lấy số tiền, nội dung, ngân hàng → ghi chú hội viên", onClick = { vm.push(Screen.AiReceipt(acc)) })
             SectionTitle("Soạn tin nhanh")
             SettingRow(Icons.Outlined.Bolt, "Mẫu trả lời nhanh", "Gõ / để chọn · biến {ten} {gio} {stk}…", onClick = { vm.push(Screen.QuickReplies(acc)) })
             SettingRow(Icons.Outlined.Alarm, "Nhắc việc từ tin nhắn", "\"mai gọi lại\" → tự đặt nhắc", onClick = { vm.push(Screen.Reminders(acc)) })
             SectionTitle("Bán hàng")
             SettingRow(Icons.Outlined.Campaign, "Gửi hàng loạt", "Nhiều tin, chữ màu/to nhỏ, ảnh, tệp · hẹn giờ · bạn bè, nhóm, nhãn", onClick = { vm.push(Screen.Broadcast(acc)) })
-            SettingRow(Icons.Outlined.FilterAlt, "Phễu khách hàng", "Mới → Đã trả lời → Quan tâm → Theo dõi → Chốt/Từ chối", onClick = { vm.push(Screen.Pipeline(acc)) })
+            SettingRow(Icons.Outlined.FilterAlt, "Phễu hội viên", "Mới → Đã trả lời → Quan tâm → Theo dõi → Chốt/Từ chối", onClick = { vm.push(Screen.Pipeline(acc)) })
             SettingRow(Icons.Outlined.PersonAddAlt, "Kết bạn hàng loạt", "Dán danh sách số điện thoại, gửi lời mời giãn cách", onClick = { vm.push(Screen.BulkFriend(acc)) })
             SettingRow(Icons.Outlined.Extension, "Tiện ích & script", "Tự trả lời theo từ khoá, giờ, nhóm…", onClick = { vm.push(Screen.Extensions(acc)) })
             Spacer(Modifier.height(24.dp))
@@ -156,11 +156,11 @@ fun AiLabelScreen(vm: AppVM, acc: String) {
         if (c == null) { SkeletonList(); return@Column }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
             NeedKeyBanner(vm, acc)
-            SectionTitle("Tự gắn nhãn khách")
-            CfgSwitch(c, "enabled", Icons.Outlined.Sell, "Bật tự gắn nhãn", "AI đọc tin mới của khách rồi gắn nhãn phù hợp")
+            SectionTitle("Tự gắn nhãn hội viên")
+            CfgSwitch(c, "enabled", Icons.Outlined.Sell, "Bật tự gắn nhãn", "AI đọc tin mới của hội viên rồi gắn nhãn phù hợp")
             CfgSwitch(c, "groups", Icons.Outlined.Groups, "Gắn cả trong nhóm")
             CfgSwitch(c, "replaceOld", Icons.Outlined.SwapHoriz, "Thay nhãn AI cũ", "Tắt: giữ cả nhãn cũ do AI gắn trước đó")
-            NumField("Chờ khách nhắn xong (giây)", c.int("delaySec"), Modifier.fillMaxWidth()) { c.set("delaySec", it) }
+            NumField("Chờ hội viên nhắn xong (giây)", c.int("delaySec"), Modifier.fillMaxWidth()) { c.set("delaySec", it) }
             Hint("Gom các tin liên tiếp rồi mới phân loại 1 lần — tiết kiệm lượt gọi AI. Nhãn bạn tự gắn không bị xoá.")
             Text("Danh sách nhãn", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 10.dp))
             val labels = c.v.optJSONArray("labels").objList()
@@ -204,7 +204,7 @@ fun AiReceiptScreen(vm: AppVM, acc: String) {
         if (c == null) { SkeletonList(); return@Column }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
             NeedKeyBanner(vm, acc)
-            CfgSwitch(c, "enabled", Icons.Outlined.Receipt, "Bật tự đọc biên lai", "Ảnh chuyển khoản → số tiền, ngân hàng, nội dung vào ghi chú khách")
+            CfgSwitch(c, "enabled", Icons.Outlined.Receipt, "Bật tự đọc biên lai", "Ảnh chuyển khoản → số tiền, ngân hàng, nội dung vào ghi chú hội viên")
             CfgSwitch(c, "groups", Icons.Outlined.Groups, "Đọc cả ảnh trong nhóm")
             CfgSwitch(c, "mine", Icons.Outlined.Person, "Đọc cả ảnh mình gửi")
             CfgSwitch(c, "notify", Icons.Outlined.Notifications, "Thông báo khi đọc được")
@@ -367,7 +367,7 @@ fun RemindersScreen(vm: AppVM, acc: String) {
         if (c == null) { SkeletonList(); return@Column }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
             CfgSwitch(c, "enabled", Icons.Outlined.Alarm, "Tự đặt nhắc từ tin nhắn", "\"mai gọi lại\", \"thứ 6 giao hàng\", \"15h họp\"…")
-            CfgSwitch(c, "theirs", Icons.Outlined.Person, "Từ tin khách nhắn")
+            CfgSwitch(c, "theirs", Icons.Outlined.Person, "Từ tin hội viên nhắn")
             CfgSwitch(c, "mine", Icons.Outlined.Send, "Từ tin mình gửi")
             CfgSwitch(c, "groups", Icons.Outlined.Groups, "Cả trong nhóm")
             CfgSwitch(c, "useAi", Icons.Outlined.AutoAwesome, "Dùng AI khi câu khó hiểu", "Gemini đoán thời điểm nếu bộ đọc có sẵn không hiểu")
@@ -412,14 +412,14 @@ fun PipelineScreen(vm: AppVM, acc: String) {
         }
     }
     Column(Modifier.fillMaxSize()) {
-        SimpleTopBar("Phễu khách hàng", { vm.pop() })
+        SimpleTopBar("Phễu hội viên", { vm.pop() })
         val d = data
         if (d == null) { SkeletonList(); return@Column }
         ScrollableTabRow(sel, edgePadding = 8.dp) {
             d.forEachIndexed { i, s -> Tab(sel == i, { sel = i }, text = { Text("${s.optString("stage")} (${s.optInt("count")})", maxLines = 1) }) }
         }
         val convs = d.getOrNull(sel)?.optJSONArray("convs").objList()
-        if (convs.isEmpty()) EmptyState(Icons.Outlined.FilterAlt, "Chưa có khách ở bước này", "Trong chat: bấm thanh nhãn/ghi chú → chọn giai đoạn")
+        if (convs.isEmpty()) EmptyState(Icons.Outlined.FilterAlt, "Chưa có hội viên ở bước này", "Trong chat: bấm thanh nhãn/ghi chú → chọn giai đoạn")
         LazyColumn(Modifier.weight(1f)) {
             items(convs, key = { it.optString("id") }) { c ->
                 SettingRow(Icons.Outlined.Person, c.optString("title").ifBlank { c.optString("id") }, if (c.optLong("ts") > 0) "Cập nhật ${Fmt.full(c.optLong("ts"))}" else null,

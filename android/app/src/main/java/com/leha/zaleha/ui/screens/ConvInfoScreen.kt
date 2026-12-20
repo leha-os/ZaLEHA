@@ -48,6 +48,8 @@ fun ConvInfoScreen(vm: AppVM, s: Screen.ConvInfo) {
     val scope = rememberCoroutineScope()
     var info by remember { mutableStateOf<JSONObject?>(null) }
     var tab by remember { mutableIntStateOf(0) }
+    var review by remember(s.acc, s.conv) { mutableStateOf(false) }
+    if (review) ConversationReview(vm, s.acc, s.conv) { review = false }
     val lists = remember { mutableStateMapOf<Int, List<Msg>>() }
     var viewer by remember { mutableStateOf<Pair<List<MediaItem>, Int>?>(null) }
     var call by remember { mutableStateOf<Boolean?>(null) }
@@ -190,6 +192,7 @@ fun ConvInfoScreen(vm: AppVM, s: Screen.ConvInfo) {
             item {
                 SectionTitle("Tin nhắn")
                 if (isGroup) SettingRow(Icons.Outlined.Groups, "Thành viên nhóm & xuất Excel", "Danh sách, SĐT, vai trò · kết bạn hàng loạt", onClick = { vm.push(Screen.GroupMembers(s.acc, s.conv, title)) })
+                SettingRow(Icons.Outlined.BarChart, "Thống kê và xuất tin", "Tối đa 500 tin gần nhất trên máy", onClick = { review = true })
                 SettingRow(Icons.Outlined.PushPin, "Tin đã ghim", "${info?.optInt("pins") ?: 0} tin", onClick = { showPins = true })
                 SettingRow(Icons.Outlined.History, "Tin đã thu hồi", "${info?.optInt("recalled") ?: 0} tin — xem lại nội dung gốc", onClick = { showRecalled = true })
                 SettingRow(Icons.Outlined.Alarm, "Nhắc hẹn", "Tạo nhắc hẹn trong cuộc trò chuyện (hiện trên Zalo)", onClick = { reminder = true })
@@ -360,4 +363,84 @@ private fun QuickAction(icon: ImageVector, label: String, onClick: () -> Unit) {
         Spacer(Modifier.height(4.dp))
         Text(label, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center, lineHeight = 14.sp, maxLines = 2)
     }
+}
+
+@Composable
+private fun ConversationReview(vm: AppVM, acc: String, conv: String, close: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var list by remember { mutableStateOf<List<Msg>?>(null) }
+    var error by remember { mutableStateOf("") }
+    var anonymous by remember { mutableStateOf(true) }
+    var saving by remember { mutableStateOf(false) }
+    suspend fun load(): List<Msg> {
+        val args = jo("acc" to acc, "conv" to conv)
+        check(!Core.obj("conv.lock_state", args).optBoolean("locked", true)) { "Hãy mở khóa hội thoại trước." }
+        val rows = mutableListOf<Msg>()
+        while (rows.size < 500) {
+            val count = minOf(200, 500 - rows.size)
+            val cursor = rows.lastOrNull()
+            if (cursor != null) args.put("beforeTs", cursor.ts).put("beforeRow", cursor.rowid)
+            val page = Core.arr("msg.page", args.put("limit", count)).map { Msg.from(it) }
+            rows.addAll(page)
+            if (page.size < count) break
+        }
+        return rows.filter { it.recalled == 0 && it.kind != Msg.SYSTEM }.asReversed()
+    }
+    LaunchedEffect(acc, conv) {
+        runCatching { load() }.onSuccess { list = it }.onFailure { error = it.message ?: "Không đọc được tin." }
+    }
+    val picker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("text/plain")
+    ) { uri ->
+        if (uri != null) scope.launch {
+            saving = true
+            val mask = anonymous
+            runCatching {
+                val rows = load()
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val names = mutableMapOf<String, String>()
+                    val fmt = java.text.SimpleDateFormat("dd/MM/yyyy HH:mm", java.util.Locale.ROOT)
+                    checkNotNull(ctx.contentResolver.openOutputStream(uri,"wt")).bufferedWriter().use { writer ->
+                        rows.forEach { m ->
+                            val who = when {
+                                m.mine -> "Tôi"
+                                mask -> names.getOrPut(m.sender) { "Người ${names.size + 1}" }
+                                else -> m.senderName.ifBlank { "Người gửi" }
+                            }
+                            val content = if (m.kind == Msg.TEXT) m.body else "[Đính kèm]"
+                            writer.appendLine("${fmt.format(java.util.Date(m.ts))} · $who · $content")
+                        }
+                    }
+                }
+            }.onSuccess { vm.toast("Đã lưu bản văn bản") }.onFailure { vm.toast("Không thể lưu. Kiểm tra quyền và khóa hội thoại.") }
+            saving = false
+        }
+    }
+    AlertDialog(onDismissRequest = { if (!saving) close() }, title = { Text("Hoạt động gần đây") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val rows = list
+                when {
+                    error.isNotBlank() -> Text(error)
+                    rows == null -> CircularProgressIndicator()
+                    rows.isEmpty() -> Text("Chưa có tin trên máy.")
+                    else -> {
+                        Text("${rows.size} tin · ${rows.count { it.mine }} do bạn gửi")
+                        Text("${rows.count { it.kind == Msg.IMAGE }} tin ảnh · ${rows.count { it.kind == Msg.VIDEO }} video · ${rows.count { it.kind == Msg.FILE }} tệp")
+                        rows.groupBy { if (it.mine) null else it.sender }.values.sortedByDescending { it.size }.take(5).forEach {
+                            val m = it.first()
+                            Text("${if (m.mine) "Tôi" else m.senderName.ifBlank { "Người gửi" }} · ${it.size}", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(anonymous, { anonymous = it }, enabled = !saving)
+                            Text("Ẩn tên người gửi khi xuất")
+                        }
+                        Text("Tối đa 500 tin mới nhất, bỏ tin hệ thống và thu hồi. Tệp TXT không mã hóa. Nội dung tin vẫn có thể chứa thông tin cá nhân.", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton({ picker.launch("ZaLEHA.txt") }, enabled = !saving && !list.isNullOrEmpty()) { Text("Lưu TXT") } },
+        dismissButton = { TextButton(close, enabled = !saving) { Text("Đóng") } })
 }

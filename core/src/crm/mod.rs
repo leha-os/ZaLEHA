@@ -8,6 +8,7 @@
 
 pub mod birthday;
 pub mod calendar;
+pub mod drive;
 pub mod friend;
 pub mod people;
 pub mod relay;
@@ -433,7 +434,10 @@ pub fn tick(s: &Arc<Session>) {
     if let Err(_e) = expand_due(s, now) {
         // Errors are not logged: they may contain message content.
     }
-    birthday::tick(s, now);
+    // Drive and phone lookup use synchronous network facades. Keep them off
+    // the async session loop (nested Runtime::block_on panics).
+    let birthday_session = s.clone();
+    tokio::task::spawn_blocking(move || birthday::tick(&birthday_session, now));
     calendar::tick(s, now);
     friend::tick(s, now);
     crate::pro2::drip_tick(s);
@@ -548,7 +552,7 @@ pub fn run_job_now(s: &Session, id: &str) -> Result<i64> {
 pub fn upcoming_birthdays(s: &Session, days: i64) -> Result<Vec<Value>> {
     let today = local(crate::util::now_ms()).date();
     let mut out = Vec::new();
-    for mut c in s.db.with_conn(store::recipients)? {
+    for mut c in birthday::birthday_people(s)? {
         if c["conv"].is_null() && !c["inRoster"].as_bool().unwrap_or(false) {
             continue;
         }

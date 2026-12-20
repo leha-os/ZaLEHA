@@ -121,7 +121,7 @@ fun BroadcastScreen(vm: AppVM, acc: String) {
                 Tab(tab == 2, { tab = 2 }, text = { Text("Nhãn CRM") })
             }
             if (tab == 2) {
-                if (tags.isEmpty()) Text("Chưa có nhãn khách hàng (CRM → Khách hàng).", Modifier.padding(8.dp), style = MaterialTheme.typography.bodySmall)
+                if (tags.isEmpty()) Text("Chưa có nhãn hội viên (CRM → Hội viên).", Modifier.padding(8.dp), style = MaterialTheme.typography.bodySmall)
                 FlowRow(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     tags.forEach { t -> FilterChip(t in pickedTags, { if (t in pickedTags) pickedTags.remove(t) else pickedTags.add(t) }, { Text(t) }) }
                 }

@@ -27,6 +27,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
@@ -135,7 +136,7 @@ fun SettingsScreen(vm: AppVM) {
 fun CrmHubScreen(vm: AppVM, acc: String) {
     val modules = listOf(
         Triple("customers", "Hội viên & nhân sự", "Danh sách hội viên CLB, nhân sự công ty") to Icons.Outlined.Groups,
-        Triple("birthday", "Sinh nhật", "Khách sắp sinh nhật, gửi lời chúc") to Icons.Outlined.Cake,
+        Triple("birthday", "Sinh nhật", "Hội viên sắp sinh nhật, gửi lời chúc") to Icons.Outlined.Cake,
         Triple("relay", "Trực nick", "Chuyển tin về nhóm chung") to Icons.Outlined.SupportAgent,
         Triple("jobs", "Lịch gửi", "Gửi tin theo lịch hẹn") to Icons.Outlined.Schedule,
         Triple("templates", "Mẫu tin", "Mẫu lời chúc và tin nhắn") to Icons.Outlined.Description,
@@ -166,29 +167,93 @@ fun CrmHubScreen(vm: AppVM, acc: String) {
     }
 }
 
-/** Advanced tools grouped in one place so the main Settings list stays short. */
+/** Một tab Công cụ duy nhất: lưới gọn, nhóm theo việc. */
 @Composable
 fun ToolsHubScreen(vm: AppVM, acc: String) {
+    val mobileContext = LocalContext.current
+    val prefs = remember { mobileContext.getSharedPreferences("tool_pins", 0) }
+    var pins by remember(acc) { mutableStateOf(prefs.getStringSet(acc, emptySet()).orEmpty().toSet()) }
+    var edit by remember { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    fun normalize(text: String) = java.text.Normalizer.normalize(text.lowercase().replace('đ','d'),
+        java.text.Normalizer.Form.NFD).filterNot { it.category == CharCategory.NON_SPACING_MARK }
+    val groups = listOf(
+        "Gọi và chia sẻ · thử nghiệm" to listOf(
+            Triple(Icons.Outlined.Call, "Thoại và video") { com.leha.zaleha.mobile.openMobile(mobileContext, acc, false) },
+            Triple(Icons.Outlined.Public, "Nhật ký") { com.leha.zaleha.mobile.openMobile(mobileContext, acc, true) },
+        ),
+        "Chăm sóc hội viên & nhân sự" to listOf(
+            Triple(Icons.Outlined.Cake, "Sinh nhật") { vm.push(Screen.Crm(acc, "birthday")) },
+            Triple(Icons.Outlined.CalendarMonth, "Lịch cá nhân") { vm.push(Screen.Crm(acc, "calendar")) },
+            Triple(Icons.Outlined.Groups, "Hội viên") { vm.push(Screen.Crm(acc, "customers")) },
+            Triple(Icons.Outlined.HowToReg, "Kết bạn") { vm.push(Screen.Crm(acc, "friends")) },
+            Triple(Icons.Outlined.PersonAddAlt, "Mời kết bạn") { vm.push(Screen.BulkFriend(acc)) },
+            Triple(Icons.Outlined.HourglassBottom, "Chưa trả lời") { vm.push(Screen.Unanswered) },
+            Triple(Icons.Outlined.PersonSearch, "Ít tương tác") { vm.push(Screen.Friends(acc)) },
+            Triple(Icons.Outlined.Alarm, "Nhắc việc") { vm.push(Screen.Reminders(acc)) },
+        ),
+        "Gửi tin & tự động" to listOf(
+            Triple(Icons.Outlined.Schedule, "Lịch gửi") { vm.push(Screen.Crm(acc, "jobs")) },
+            Triple(Icons.Outlined.Description, "Mẫu tin") { vm.push(Screen.Crm(acc, "templates")) },
+            Triple(Icons.Outlined.Bolt, "Trả lời nhanh") { vm.push(Screen.QuickReplies(acc)) },
+            Triple(Icons.Outlined.Campaign, "Gửi hàng loạt") { vm.push(Screen.Broadcast(acc)) },
+            Triple(Icons.Outlined.SupportAgent, "Trực nick") { vm.push(Screen.Crm(acc, "relay")) },
+            Triple(Icons.Outlined.AutoAwesome, "AI tự động") { vm.push(Screen.AiHub(acc)) },
+            Triple(Icons.Outlined.ReceiptLong, "Nhật ký gửi") { vm.push(Screen.Crm(acc, "log")) },
+        ),
+        "Khác" to listOf(
+            Triple(Icons.Outlined.WorkspacePremium, "Mở rộng") { vm.push(Screen.ProTools(acc)) },
+            Triple(Icons.Outlined.Extension, "Tiện ích") { vm.push(Screen.Extensions(acc)) },
+        ),
+    )
+    val needle = normalize(query.trim())
+    val filtered = groups.map { (title, entries) ->
+        title to entries.filter { needle in normalize(it.second + " " + title) }
+    }
+    val pinned = filtered.flatMap { it.second }.filter { it.second in pins }
+    val visible = if (pinned.isEmpty() || edit) filtered else
+        listOf("Đã ghim" to pinned) + filtered.map { (title, entries) ->
+            title to entries.filterNot { it.second in pins }
+        }
     Column(Modifier.fillMaxSize()) {
         SimpleTopBar("Công cụ", { vm.pop() })
-        Column(Modifier.verticalScroll(rememberScrollState())) {
-            SettingRow(Icons.Outlined.Cake, "Sinh nhật", "Tự chúc, nhập tay/Excel, tag trong nhóm", onClick = { vm.push(Screen.Crm(acc, "birthday")) })
-            SettingRow(Icons.Outlined.CalendarMonth, "Lịch cá nhân", "Việc riêng, nhắc 1 ngày + 3 giờ, set cả năm", onClick = { vm.push(Screen.Crm(acc, "calendar")) })
-            SettingRow(Icons.Outlined.HowToReg, "Tự động đồng ý kết bạn", "Theo nhóm, số đã biết, hoặc tất cả", onClick = { vm.push(Screen.Crm(acc, "friends")) })
-            SettingRow(Icons.Outlined.Groups, "Hội viên & nhân sự", "Danh sách hội viên CLB, nhân sự công ty", onClick = { vm.push(Screen.Crm(acc, "customers")) })
-            SettingRow(Icons.Outlined.Schedule, "Lịch gửi", "Gửi tin theo lịch hẹn", onClick = { vm.push(Screen.Crm(acc, "jobs")) })
-            SettingRow(Icons.Outlined.Description, "Mẫu tin", "Mẫu lời chúc và tin nhắn", onClick = { vm.push(Screen.Crm(acc, "templates")) })
-            SettingRow(Icons.Outlined.SupportAgent, "Trực nick", "Chuyển tin về nhóm chung", onClick = { vm.push(Screen.Crm(acc, "relay")) })
-            SettingRow(Icons.Outlined.ReceiptLong, "Nhật ký gửi", "Lịch sử gửi và giới hạn mỗi ngày", onClick = { vm.push(Screen.Crm(acc, "log")) })
-            SettingRow(Icons.Outlined.WorkspacePremium, "Công cụ mở rộng", "Kho tài liệu, quản trị nhóm, nhật ký", onClick = { vm.push(Screen.ProTools(acc)) })
-            SettingRow(Icons.Outlined.AutoAwesome, "AI & tự động", "Trả lời tự động, gắn nhãn, tóm tắt", onClick = { vm.push(Screen.AiHub(acc)) })
-            SettingRow(Icons.Outlined.Bolt, "Mẫu trả lời nhanh", "Gõ / để chèn mẫu có sẵn", onClick = { vm.push(Screen.QuickReplies(acc)) })
-            SettingRow(Icons.Outlined.Alarm, "Nhắc việc", "Nhắc gọi lại, nhắc hẹn từ tin nhắn", onClick = { vm.push(Screen.Reminders(acc)) })
-            SettingRow(Icons.Outlined.Campaign, "Gửi hàng loạt", "Gửi một tin tới nhiều người, hẹn giờ", onClick = { vm.push(Screen.Broadcast(acc)) })
-            SettingRow(Icons.Outlined.PersonAddAlt, "Kết bạn hàng loạt", "Từ danh sách số điện thoại hoặc nhóm", onClick = { vm.push(Screen.BulkFriend(acc)) })
-            SettingRow(Icons.Outlined.HourglassBottom, "Hội viên chưa trả lời", "Tin chờ quá 24 giờ, mọi tài khoản", onClick = { vm.push(Screen.Unanswered) })
-            SettingRow(Icons.Outlined.PersonSearch, "Lọc bạn ít tương tác", "Bạn lâu không nhắn tin", onClick = { vm.push(Screen.Friends(acc)) })
-            SettingRow(Icons.Outlined.Extension, "Tiện ích & script", "Tự trả lời theo từ khoá và tiện ích khác", onClick = { vm.push(Screen.Extensions(acc)) })
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(query, { query = it }, singleLine = true,
+                    placeholder = { Text("Tìm công cụ") }, modifier = Modifier.weight(1f),
+                    leadingIcon = { Icon(Icons.Outlined.Search, null) },
+                    trailingIcon = { if (query.isNotEmpty()) IconButton({ query = "" }) { Icon(Icons.Outlined.Close, "Xóa") } })
+                TextButton({ edit = !edit }) { Text(if (edit) "Xong" else "Ghim") }
+            }
+            if (edit) Text("Chạm công cụ để ghim hoặc bỏ ghim.", Modifier.padding(8.dp))
+            if (visible.all { it.second.isEmpty() }) Text("Không tìm thấy công cụ.", Modifier.padding(16.dp))
+            visible.filter { it.second.isNotEmpty() }.forEach { (title, items) ->
+                Text(title, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(top = 16.dp, bottom = 8.dp, start = 4.dp))
+                items.chunked(4).forEach { row ->
+                    Row(Modifier.fillMaxWidth()) {
+                        row.forEach { (icon, label, onClick) ->
+                            Column(
+                                Modifier.weight(1f).pressable(onClick = {
+                                    if (!edit) onClick() else {
+                                        pins = if (label in pins) pins - label else pins + label
+                                        prefs.edit().putStringSet(acc, pins).apply()
+                                    }
+                                }).padding(vertical = 10.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Box(
+                                    Modifier.size(52.dp).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(16.dp)),
+                                    contentAlignment = Alignment.Center,
+                                ) { Icon(if (edit && label in pins) Icons.Outlined.CheckCircle else icon, label, Modifier.size(26.dp), tint = MaterialTheme.colorScheme.primary) }
+                                Spacer(Modifier.height(6.dp))
+                                Text(label, fontSize = 12.sp, maxLines = 2, textAlign = TextAlign.Center, lineHeight = 14.sp)
+                            }
+                        }
+                        repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            }
             Spacer(Modifier.height(32.dp))
         }
     }
@@ -497,6 +562,35 @@ fun FriendsScreen(vm: AppVM, acc: String) {
     }
 }
 
+private const val RELEASES = "https://github.com/leha-os/ZaLEHA/releases/"
+private const val UPDATE_URL = RELEASES + "latest/download/update.json"
+
+private fun validRelease(m: JSONObject?): Boolean =
+    m != null && m.optInt("versionCode") > 0 &&
+        m.optString("sha256").matches(Regex("[0-9a-fA-F]{64}")) &&
+        m.optString("versionName").matches(Regex("[0-9]+[.][0-9]+[.][0-9]+")) &&
+        m.optString("apkUrl") == RELEASES + "download/v" + m.optString("versionName") + "/ZaLEHA-arm64.apk"
+
+private fun checkedManifest(result: JSONObject) = result.optJSONObject("manifest")?.takeIf {
+    validRelease(it) && it.optInt("versionCode") > BuildConfig.VERSION_CODE
+}
+
+@Composable
+fun AutoUpdateNotice(vm: AppVM, snackbar: SnackbarHostState) {
+    LaunchedEffect(vm.settings["ota_auto"]) {
+        if (BuildConfig.DEBUG || vm.settings["ota_auto"] == "0") return@LaunchedEffect
+        val now = System.currentTimeMillis()
+        val last = vm.settings["ota_last_check"]?.toLongOrNull() ?: 0L
+        if (now - last in 0 until 86400000L) return@LaunchedEffect
+        vm.setSetting("ota_last_check", now.toString())
+        val m = runCatching {
+            checkedManifest(Core.obj("ota.check", jo("url" to UPDATE_URL, "current" to BuildConfig.VERSION_CODE)))
+        }.getOrNull() ?: return@LaunchedEffect
+        if (snackbar.showSnackbar("Có ZaLEHA " + m.optString("versionName"), "Xem", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed)
+            vm.push(Screen.Update)
+    }
+}
+
 @Composable
 fun UpdateScreen(vm: AppVM) {
     val ctx = LocalContext.current
@@ -527,35 +621,31 @@ fun UpdateScreen(vm: AppVM) {
                 }
             }
             Spacer(Modifier.height(20.dp))
-            Text("Có gì mới ở bản 2.17.0", fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(6.dp))
-            Text(
-                "• Cài đặt gọn gàng, dễ tìm hơn\n" +
-                    "• Màn Giới thiệu và Cập nhật mới\n" +
-                    "• Đồng bộ chạy nền mặc định bật để không lỡ tin\n" +
-                    "• Bấm gọi mở thẳng màn hình gọi của Zalo",
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(20.dp))
+            Text("Cập nhật từ GitHub Releases", fontWeight = FontWeight.SemiBold)
+            Text("Lịch sinh nhật, tìm và ghim công cụ, chỉnh ảnh và video. Gọi và Nhật ký đang thử nghiệm.",
+                style = MaterialTheme.typography.bodyMedium)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Tự kiểm tra mỗi ngày khi mở ứng dụng", Modifier.weight(1f))
+                Switch(checked = !BuildConfig.DEBUG && vm.settings["ota_auto"] != "0",
+                    enabled = !BuildConfig.DEBUG, onCheckedChange = { vm.setSetting("ota_auto", if (it) "1" else "0") })
+            }
+            if (BuildConfig.DEBUG) Text("Bản thử dùng gói riêng. Chỉ bản chính thức nhận cập nhật tại chỗ.")
             Button(onClick = {
                 vm.setSetting("ota_last_check", System.currentTimeMillis().toString())
-                val url = vm.settings["ota_url"]?.trim().orEmpty()
-                if (!url.startsWith("https://")) {
-                    manifest = null
-                    status = "Chưa cấu hình máy chủ cập nhật — bạn đang dùng bản mới nhất được giao (2.17.0)."
-                    return@Button
-                }
+                val url = UPDATE_URL
                 checking = true; status = "Đang kiểm tra…"; manifest = null
                 scope.launch {
                     runCatching { Core.obj("ota.check", jo("url" to url, "current" to BuildConfig.VERSION_CODE)) }
                         .onSuccess { r ->
-                            if (r.optBoolean("available")) { manifest = r.optJSONObject("manifest"); status = null }
+                            val m = checkedManifest(r)
+                            if (m != null) { manifest = m; status = null }
+                            else if (!validRelease(r.optJSONObject("manifest"))) status = "Thông tin phiên bản không hợp lệ."
                             else status = "Bạn đang dùng bản mới nhất."
                         }
                         .onFailure { status = "Không kiểm tra được lúc này. Vui lòng thử lại sau." }
                     checking = false
                 }
-            }, enabled = !checking, modifier = Modifier.fillMaxWidth()) {
+            }, enabled = !checking && !BuildConfig.DEBUG && progress == -2, modifier = Modifier.fillMaxWidth()) {
                 if (checking) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Text("Kiểm tra cập nhật")
             }
             status?.let { Text(it, Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodyMedium) }
@@ -578,14 +668,22 @@ fun UpdateScreen(vm: AppVM) {
                                 val dir = File(ctx.cacheDir, "update").apply { mkdirs() }
                                 val f = File(dir, "zaleha.apk")
                                 runCatching { Core.call("ota.download", jo("url" to m.optString("apkUrl"), "sha256" to m.optString("sha256"), "dest" to f.absolutePath)) }
-                                    .onSuccess {
+                                    .mapCatching {
+                                        @Suppress("DEPRECATION")
+                                        val current = ctx.packageManager.getPackageInfo(ctx.packageName, android.content.pm.PackageManager.GET_SIGNATURES)
+                                        @Suppress("DEPRECATION")
+                                        val next = checkNotNull(ctx.packageManager.getPackageArchiveInfo(f.absolutePath, android.content.pm.PackageManager.GET_SIGNATURES))
+                                        @Suppress("DEPRECATION")
+                                        check(next.packageName == ctx.packageName && next.versionCode == m.getInt("versionCode") &&
+                                            !current.signatures.isNullOrEmpty() && current.signatures.contentEquals(next.signatures))
+                                        progress = -2
                                         val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
                                         ctx.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
                                             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
                                     }
                                     .onFailure { status = "Tải bản cập nhật không thành công. Vui lòng thử lại."; progress = -2 }
                             }
-                        }, enabled = progress < 0, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("Tải và cài đặt") }
+                        }, enabled = progress == -2, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("Tải và cài đặt") }
                     }
                 }
             }
@@ -657,7 +755,7 @@ fun AboutScreen(vm: AppVM) {
                 "• Dùng nhiều tài khoản Zalo cùng lúc, chuyển qua lại trong một chạm\n" +
                     "• Không lỡ tin nhờ đồng bộ chạy nền\n" +
                     "• Khoá app bằng mã PIN và vân tay\n" +
-                    "• Công cụ: sinh nhật, lịch cá nhân, khách hàng, lịch gửi tin\n" +
+                    "• Công cụ: sinh nhật, lịch cá nhân, hội viên, lịch gửi tin\n" +
                     "• Sao lưu và chuyển sang điện thoại mới không mất tin",
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

@@ -53,6 +53,7 @@ private val HOME_TABS = listOf(
     HomeTab("Danh bạ", Icons.Filled.Contacts, Icons.Outlined.Contacts),
     HomeTab("Nhóm", Icons.Filled.Groups, Icons.Outlined.Groups),
     HomeTab("Hộp chung", Icons.Filled.Inbox, Icons.Outlined.Inbox),
+    HomeTab("Công cụ", Icons.Filled.Build, Icons.Outlined.Build),
     HomeTab("Cá nhân", Icons.Filled.Person, Icons.Outlined.Person),
 )
 
@@ -106,13 +107,14 @@ fun HomeScreen(vm: AppVM) {
         Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).height(56.dp)) {
             val hidden = UiPrefs.hiddenTabs
             HOME_TABS.forEachIndexed { i, t ->
-                if (t.label in hidden && i in 1..4) return@forEachIndexed
+                if (t.label in hidden && i in 1..5) return@forEachIndexed
                 val sel = tab == i
                 val tint = if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                 Column(
                     Modifier.weight(1f).fillMaxHeight().pressable(onClick = {
                         when (i) {
-                            4 -> vm.push(Screen.Settings)
+                            4 -> vm.push(Screen.ToolsHub(acc.id))
+                            5 -> vm.push(Screen.Settings)
                             else -> tab = i
                         }
                     }),
@@ -367,7 +369,7 @@ private fun TabNameDialog(title: String, initial: String, onDone: (String?) -> U
         title = { Text(title) },
         text = {
             OutlinedTextField(name, { name = it.take(24) }, label = { Text("Tên tab") }, singleLine = true,
-                placeholder = { Text("VD: Khách VIP, Gia đình, Việc cần làm…") })
+                placeholder = { Text("VD: Hội viên VIP, Gia đình, Việc cần làm…") })
         },
         confirmButton = { TextButton(onClick = { onDone(name.trim().ifBlank { null }) }) { Text("Lưu") } },
         dismissButton = { TextButton(onClick = { onDone(null) }) { Text("Huỷ") } },

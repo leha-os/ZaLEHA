@@ -121,7 +121,7 @@ fun ProToolsScreen(vm: AppVM, acc: String) {
     var davEnabled by remember { mutableStateOf(false) }
     var davLoaded by remember { mutableStateOf(false) }
     // ---- Chuỗi chăm sóc (drip.*) ----
-    var dripName by remember { mutableStateOf("Chăm sóc khách mới") }
+    var dripName by remember { mutableStateOf("Chăm sóc hội viên mới") }
     var dripStopOnReply by remember { mutableStateOf(true) }
     val dripSteps = remember { mutableStateListOf<DripStepUi>() }
     var dripSeqId by remember { mutableStateOf("seq1") }
@@ -141,7 +141,7 @@ fun ProToolsScreen(vm: AppVM, acc: String) {
     var hookKw by remember { mutableStateOf("") }
     var hookOn by remember { mutableStateOf(false) }
     var hookEvents by remember { mutableStateOf(JSONArray().put("keyword")) }
-    // ---- Trùng khách / Nhật ký ----
+    // ---- Trùng hội viên / Nhật ký ----
     var dupGroups by remember { mutableStateOf<List<JSONObject>?>(null) }
     var auditItems by remember { mutableStateOf<List<JSONObject>?>(null) }
 
@@ -212,7 +212,7 @@ fun ProToolsScreen(vm: AppVM, acc: String) {
             when (tool) {
                 Tool.HUB -> "Công cụ nâng cao"; Tool.VAULT -> "Kho lưu trữ riêng"
                 Tool.DRIP -> "Chuỗi chăm sóc tự động"; Tool.GROUP -> "Quản trị nhóm"
-                Tool.WEBHOOK -> "Thông báo ra ngoài & lịch"; Tool.DUP -> "Trùng khách giữa các nick"
+                Tool.WEBHOOK -> "Thông báo ra ngoài & lịch"; Tool.DUP -> "Trùng hội viên giữa các nick"
                 Tool.AUDIT -> "Nhật ký tự động hoá"; Tool.PIN -> "Khoá hội thoại bằng mã PIN"
             },
             onBack = { if (tool == Tool.HUB) vm.pop() else open(Tool.HUB) },
@@ -238,7 +238,7 @@ fun ProToolsScreen(vm: AppVM, acc: String) {
                             if (on) "Đã bật kho lưu trữ riêng" else "Đã tắt kho lưu trữ riêng" }
                     },
                     dripStatus = when { dripEnrollments.any { it.optString("status") == "active" } ->
-                            "Đang chăm sóc ${dripEnrollments.count { it.optString("status") == "active" }} khách"
+                            "Đang chăm sóc ${dripEnrollments.count { it.optString("status") == "active" }} hội viên"
                         dripSaved -> "Đã sẵn sàng"; else -> "Chưa cấu hình" },
                     groupStatus = when { welcomeOn && spamOn -> "Đang bật chào + chống spam"
                         welcomeOn -> "Đang bật chào thành viên"; spamOn -> "Đang bật chống spam"; else -> "Chưa bật" },
@@ -279,7 +279,7 @@ fun ProToolsScreen(vm: AppVM, acc: String) {
                         }
                         require(steps.length() > 0) { "Hãy nhập nội dung cho ít nhất một tin nhắn" }
                         val seq = JSONObject(dripSeqExtra.toString())
-                            .put("id", dripSeqId).put("name", dripName.trim().ifEmpty { "Chăm sóc khách mới" })
+                            .put("id", dripSeqId).put("name", dripName.trim().ifEmpty { "Chăm sóc hội viên mới" })
                             .put("stopOnReply", dripStopOnReply).put("steps", steps)
                         seq.remove("stepsText")
                         val all = JSONArray()
@@ -332,8 +332,8 @@ fun ProToolsScreen(vm: AppVM, acc: String) {
                     run("Đang quét các nick") {
                         val r = objSync("crm.dup_scan", jo())
                         dupGroups = r.optJSONArray("groups")?.map { it } ?: emptyList()
-                        if (dupGroups!!.isEmpty()) "Không thấy khách nào trùng giữa các nick."
-                        else "Tìm thấy ${dupGroups!!.size} nhóm khách có thể là cùng một người."
+                        if (dupGroups!!.isEmpty()) "Không thấy hội viên nào trùng giữa các nick."
+                        else "Tìm thấy ${dupGroups!!.size} nhóm hội viên có thể là cùng một người."
                     }
                 })
                 Tool.AUDIT -> AuditDetail(items = auditItems, busy = busy, onLoad = {
@@ -401,23 +401,23 @@ private fun ToolCard(icon: ImageVector, title: String, desc: String, status: Str
 private fun Hub(vaultStatus: String, vaultOn: Boolean, vaultToggle: (Boolean) -> Unit,
                 dripStatus: String, groupStatus: String,
                 hookStatus: String, hookOn: Boolean, hookToggle: (Boolean) -> Unit, open: (Tool) -> Unit) {
-    Text("Các công cụ giúp bạn chăm sóc khách, quản trị nhóm và lưu trữ an toàn hơn. Chạm vào một công cụ để xem hướng dẫn và cài đặt.",
+    Text("Các công cụ giúp bạn chăm sóc hội viên, quản trị nhóm và lưu trữ an toàn hơn. Chạm vào một công cụ để xem hướng dẫn và cài đặt.",
         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(bottom = 16.dp))
     ToolCard(Icons.Outlined.CloudUpload, "Kho lưu trữ riêng",
         "Sao lưu file trong My Documents lên kho riêng của bạn", vaultStatus, vaultOn,
         toggle = vaultOn, onToggle = vaultToggle) { open(Tool.VAULT) }
     ToolCard(Icons.Outlined.Schedule, "Chuỗi chăm sóc tự động",
-        "Tự gửi tin chăm sóc khách theo lịch bạn đặt", dripStatus,
+        "Tự gửi tin chăm sóc hội viên theo lịch bạn đặt", dripStatus,
         dripStatus.startsWith("Đang")) { open(Tool.DRIP) }
     ToolCard(Icons.Outlined.Groups, "Quản trị nhóm",
         "Chào thành viên mới và nhắc khi có người đăng link quảng cáo", groupStatus,
         groupStatus.startsWith("Đang")) { open(Tool.GROUP) }
     ToolCard(Icons.Outlined.Webhook, "Thông báo ra ngoài & lịch",
-        "Báo về bảng tính, Telegram… khi khách nhắn từ khoá quan trọng", hookStatus, hookOn,
+        "Báo về bảng tính, Telegram… khi hội viên nhắn từ khoá quan trọng", hookStatus, hookOn,
         toggle = hookOn, onToggle = hookToggle) { open(Tool.WEBHOOK) }
-    ToolCard(Icons.Outlined.PersonSearch, "Trùng khách giữa các nick",
-        "Tìm khách có thể đang được chăm sóc ở nhiều nick cùng lúc", "Chạm để quét", false) { open(Tool.DUP) }
+    ToolCard(Icons.Outlined.PersonSearch, "Trùng hội viên giữa các nick",
+        "Tìm hội viên có thể đang được chăm sóc ở nhiều nick cùng lúc", "Chạm để quét", false) { open(Tool.DUP) }
     ToolCard(Icons.Outlined.History, "Nhật ký tự động hoá",
         "Xem lại những việc app đã tự làm thay bạn", "Chạm để xem", false) { open(Tool.AUDIT) }
     ToolCard(Icons.Outlined.Lock, "Khoá hội thoại bằng mã PIN",
@@ -521,11 +521,11 @@ private fun DripDetail(acc: String, name: String, onName: (String) -> Unit,
                        stopOnReply: Boolean, onStopOnReply: (Boolean) -> Unit,
                        steps: SnapshotStateList<DripStepUi>, enrollments: List<JSONObject>, busy: Boolean,
                        onSave: () -> Unit, onEnroll: (ConvPick) -> Unit, onStop: (String, String) -> Unit) {
-    GuideText("Đặt sẵn một chuỗi tin nhắn, app sẽ tự gửi cho khách theo đúng thời gian chờ. " +
-        "Ví dụ: chào ngay khi khách quan tâm, hôm sau hỏi thăm, vài ngày sau gửi ưu đãi.")
+    GuideText("Đặt sẵn một chuỗi tin nhắn, app sẽ tự gửi cho hội viên theo đúng thời gian chờ. " +
+        "Ví dụ: chào ngay khi hội viên quan tâm, hôm sau hỏi thăm, vài ngày sau gửi ưu đãi.")
     CardBox {
         Text("Chuỗi tin nhắn", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-        Field(name, onName, "Tên chuỗi", "Tên để bạn dễ nhớ, khách không nhìn thấy tên này")
+        Field(name, onName, "Tên chuỗi", "Tên để bạn dễ nhớ, hội viên không nhìn thấy tên này")
         steps.forEachIndexed { i, step ->
             Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
                 shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
@@ -559,13 +559,13 @@ private fun DripDetail(acc: String, name: String, onName: (String) -> Unit,
             Icon(Icons.Outlined.Add, null); Spacer(Modifier.width(6.dp)); Text("Thêm tin nhắn vào chuỗi")
         }
         HorizontalDivider(Modifier.padding(vertical = 8.dp))
-        ToggleRow("Dừng khi khách trả lời",
-            "Khách nhắn lại là chuỗi tự dừng, để bạn tự trò chuyện tiếp", stopOnReply, onStopOnReply)
+        ToggleRow("Dừng khi hội viên trả lời",
+            "Hội viên nhắn lại là chuỗi tự dừng, để bạn tự trò chuyện tiếp", stopOnReply, onStopOnReply)
         Button(onClick = onSave, enabled = !busy, modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {
             Text("Lưu chuỗi chăm sóc") }
     }
 
-    // ---- chọn khách từ danh sách hội thoại thật ----
+    // ---- chọn hội viên từ danh sách hội thoại thật ----
     var query by remember { mutableStateOf("") }
     var convs by remember { mutableStateOf<List<ConvPick>?>(null) }
     var picked by remember { mutableStateOf<ConvPick?>(null) }
@@ -578,11 +578,11 @@ private fun DripDetail(acc: String, name: String, onName: (String) -> Unit,
         }.getOrDefault(emptyList())
     }
     CardBox {
-        Text("Thêm khách vào chuỗi", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-        Text("Chọn khách từ danh sách hội thoại của bạn. Hãy lưu chuỗi ở trên trước khi thêm khách.",
+        Text("Thêm hội viên vào chuỗi", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        Text("Chọn hội viên từ danh sách hội thoại của bạn. Hãy lưu chuỗi ở trên trước khi thêm hội viên.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 4.dp, bottom = 10.dp))
-        ZSearchField(query, { query = it }, "Tìm khách hoặc nhóm theo tên")
+        ZSearchField(query, { query = it }, "Tìm hội viên hoặc nhóm theo tên")
         val shown = convs.orEmpty().filter {
             query.isBlank() || Fmt.fold(it.title).contains(Fmt.fold(query))
         }.take(30)
@@ -606,7 +606,7 @@ private fun DripDetail(acc: String, name: String, onName: (String) -> Unit,
                         Column(Modifier.weight(1f)) {
                             Text(c.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1,
                                 overflow = TextOverflow.Ellipsis)
-                            Text(if (c.group) "Nhóm" else "Khách hàng", style = MaterialTheme.typography.bodySmall,
+                            Text(if (c.group) "Nhóm" else "Hội viên", style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         if (selected) Icon(Icons.Filled.Check, "Đã chọn",
@@ -614,28 +614,28 @@ private fun DripDetail(acc: String, name: String, onName: (String) -> Unit,
                     }
                 }
                 if ((convs?.size ?: 0) > shown.size && query.isBlank())
-                    Text("Đang hiện ${shown.size} hội thoại gần nhất — gõ tên để tìm khách khác.",
+                    Text("Đang hiện ${shown.size} hội thoại gần nhất — gõ tên để tìm hội viên khác.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
             }
         }
         Button(onClick = { picked?.let(onEnroll) }, enabled = !busy && picked != null,
             modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
-            Text(if (picked == null) "Chọn một khách ở trên" else "Bắt đầu chăm sóc ${picked!!.title}")
+            Text(if (picked == null) "Chọn một hội viên ở trên" else "Bắt đầu chăm sóc ${picked!!.title}")
         }
     }
 
-    // ---- khách đang trong chuỗi ----
+    // ---- hội viên đang trong chuỗi ----
     val titleOf = remember(convs) { convs.orEmpty().associate { it.id to it.title } }
     CardBox {
-        Text("Khách đang được chăm sóc", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        Text("Hội viên đang được chăm sóc", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
         val active = enrollments.filter { it.optString("status") == "active" }
         if (active.isEmpty()) {
-            Text("Chưa có khách nào trong chuỗi. Thêm khách ở mục trên để bắt đầu.",
+            Text("Chưa có hội viên nào trong chuỗi. Thêm hội viên ở mục trên để bắt đầu.",
                 style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp))
         } else active.forEach { e ->
             val conv = e.optString("conv")
-            val title = titleOf[conv] ?: "Khách hàng"
+            val title = titleOf[conv] ?: "Hội viên"
             val nextAt = e.optLong("nextAt")
             Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -650,7 +650,7 @@ private fun DripDetail(acc: String, name: String, onName: (String) -> Unit,
             }
         }
         val done = enrollments.count { it.optString("status") != "active" }
-        if (done > 0) Text("Đã kết thúc: $done lượt (khách đã trả lời, đã gửi hết chuỗi hoặc bạn đã dừng).",
+        if (done > 0) Text("Đã kết thúc: $done lượt (hội viên đã trả lời, đã gửi hết chuỗi hoặc bạn đã dừng).",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 10.dp))
     }
@@ -691,8 +691,8 @@ private fun WebhookDetail(url: String, onUrl: (String) -> Unit, urlTruncated: Bo
                           keyword: String, onKeyword: (String) -> Unit,
                           enabled: Boolean, onEnabled: (Boolean) -> Unit, busy: Boolean,
                           onSave: () -> Unit, onTest: () -> Unit, onIcs: () -> Unit) {
-    GuideText("Khi khách nhắn một từ khoá quan trọng (ví dụ “đặt hàng”), app báo ngay về nơi bạn chọn — " +
-        "bảng tính, Telegram, hoặc hệ thống tự động của công ty — để bạn không bỏ sót khách.")
+    GuideText("Khi hội viên nhắn một từ khoá quan trọng (ví dụ “đặt hàng”), app báo ngay về nơi bạn chọn — " +
+        "bảng tính, Telegram, hoặc hệ thống tự động của công ty — để bạn không bỏ sót hội viên.")
     CardBox {
         ToggleRow("Báo ra ngoài khi có từ khoá", "Tắt công tắc này là app ngừng gửi báo, cài đặt vẫn được giữ",
             enabled, onEnabled)
@@ -726,27 +726,27 @@ private fun WebhookDetail(url: String, onUrl: (String) -> Unit, urlTruncated: Bo
     }
 }
 
-// ------------------------------------------------------------ trùng khách
+// ------------------------------------------------------------ trùng hội viên
 
 @Composable
 private fun DupDetail(groups: List<JSONObject>?, busy: Boolean, onScan: () -> Unit) {
-    GuideText("Nếu bạn dùng nhiều nick, cùng một khách có thể đang được chăm sóc ở nhiều nơi. " +
-        "Quét để xem những khách có thể là cùng một người, rồi quyết định nick nào tiếp tục chăm sóc.")
+    GuideText("Nếu bạn dùng nhiều nick, cùng một hội viên có thể đang được chăm sóc ở nhiều nơi. " +
+        "Quét để xem những hội viên có thể là cùng một người, rồi quyết định nick nào tiếp tục chăm sóc.")
     Button(onClick = onScan, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-        Text(if (groups == null) "Quét trùng khách" else "Quét lại") }
+        Text(if (groups == null) "Quét trùng hội viên" else "Quét lại") }
     when {
         groups == null -> Text("Chưa quét lần nào. Bấm nút trên để bắt đầu, chỉ mất vài giây.",
             style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 14.dp))
         groups.isEmpty() -> CardBox {
-            Text("Không thấy khách nào trùng giữa các nick. Tốt rồi!",
+            Text("Không thấy hội viên nào trùng giữa các nick. Tốt rồi!",
                 style = MaterialTheme.typography.bodyMedium) }
         else -> groups.forEachIndexed { gi, g ->
             CardBox {
-                Text("Nhóm ${gi + 1} — có thể là cùng một khách", style = MaterialTheme.typography.titleSmall,
+                Text("Nhóm ${gi + 1} — có thể là cùng một hội viên", style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold)
                 (g.optJSONArray("people")?.map { it } ?: emptyList()).forEach { p ->
                     Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Avatar(p.optString("name").ifEmpty { "Khách" }, p.optString("id"), 40.dp)
+                        Avatar(p.optString("name").ifEmpty { "Hội viên" }, p.optString("id"), 40.dp)
                         Spacer(Modifier.width(12.dp))
                         Column {
                             Text(p.optString("name").ifEmpty { "Chưa có tên" },
@@ -766,8 +766,8 @@ private fun DupDetail(groups: List<JSONObject>?, busy: Boolean, onScan: () -> Un
 // ------------------------------------------------------------ nhật ký
 
 private fun auditLabel(action: String): String = when (action) {
-    "drip.save" -> "Đã lưu chuỗi chăm sóc"; "drip.enroll" -> "Đã thêm khách vào chuỗi chăm sóc"
-    "drip.send" -> "Đã gửi tin chăm sóc tự động"; "drip.stop_reply" -> "Chuỗi chăm sóc tự dừng vì khách trả lời"
+    "drip.save" -> "Đã lưu chuỗi chăm sóc"; "drip.enroll" -> "Đã thêm hội viên vào chuỗi chăm sóc"
+    "drip.send" -> "Đã gửi tin chăm sóc tự động"; "drip.stop_reply" -> "Chuỗi chăm sóc tự dừng vì hội viên trả lời"
     "webhook.save" -> "Đã lưu cài đặt báo ra ngoài"; "webhook.fire" -> "Đã báo ra ngoài"
     "cloud.cfg" -> "Đã lưu cài đặt kho lưu trữ"; "cloud.upload" -> "Đã sao lưu file lên kho riêng"
     "group.antispam_warn" -> "Đã nhắc thành viên đăng link"

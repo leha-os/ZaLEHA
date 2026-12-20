@@ -39,6 +39,7 @@ pub struct Session {
     pub state: AtomicI64,
     pub label: RwLock<String>,
     pub muted: AtomicBool,
+    pub(crate) birthday_lock: Mutex<()>,
     pub open_conv: Mutex<Option<String>>,
     pub hidden_unlocked: AtomicBool,
     /// Latest sync status shown in the UI.
@@ -70,6 +71,7 @@ impl Session {
             state: AtomicI64::new(OFFLINE),
             label: RwLock::new(label),
             muted: AtomicBool::new(muted),
+            birthday_lock: Mutex::new(()),
             open_conv: Mutex::new(None),
             hidden_unlocked: AtomicBool::new(false),
             sync_status: Mutex::new(json!({"phase": "connecting", "text": "Đang kết nối…", "ts": crate::util::now_ms()})),

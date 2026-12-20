@@ -9,6 +9,9 @@ import android.location.LocationManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -98,18 +101,39 @@ suspend fun currentLocation(ctx: Context): Location? = withContext(Dispatchers.M
     val lm = ctx.getSystemService(Context.LOCATION_SERVICE) as LocationManager
     val providers = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER).filter { runCatching { lm.isProviderEnabled(it) }.getOrDefault(false) }
     if (providers.isEmpty()) return@withContext null
-    val fresh = withTimeoutOrNull(12_000) {
-        suspendCancellableCoroutine<Location?> { cont ->
-            val p = if (LocationManager.NETWORK_PROVIDER in providers) LocationManager.NETWORK_PROVIDER else providers.first()
-            if (android.os.Build.VERSION.SDK_INT >= 30) {
-                lm.getCurrentLocation(p, null, ctx.mainExecutor) { l -> if (cont.isActive) cont.resume(l) }
-            } else {
-                @Suppress("DEPRECATION")
-                lm.requestSingleUpdate(p, { l -> if (cont.isActive) cont.resume(l) }, android.os.Looper.getMainLooper())
+    val precise = ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    val usable = providers.filter { precise || it != LocationManager.GPS_PROVIDER }
+    fun recent(l: Location): Boolean =
+        android.os.SystemClock.elapsedRealtimeNanos() - l.elapsedRealtimeNanos in 0L..120_000_000_000L
+    val candidates = usable.mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }.filter(::recent).toMutableList()
+    for (provider in usable) {
+        val fix = try {
+            withTimeoutOrNull(6500L) {
+                suspendCancellableCoroutine<Location?> { cont ->
+                    if (android.os.Build.VERSION.SDK_INT >= 30) {
+                        val cancel = android.os.CancellationSignal()
+                        cont.invokeOnCancellation { cancel.cancel() }
+                        lm.getCurrentLocation(provider, cancel, ctx.mainExecutor) { l -> if (cont.isActive) cont.resume(l) }
+                    } else {
+                        val listener = object : android.location.LocationListener {
+                            override fun onLocationChanged(location: Location) { if (cont.isActive) cont.resume(location) }
+                            override fun onProviderDisabled(provider: String) {}
+                            override fun onProviderEnabled(provider: String) {}
+                            override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) {}
+                        }
+                        @Suppress("DEPRECATION")
+                        lm.requestSingleUpdate(provider, listener, android.os.Looper.getMainLooper())
+                        cont.invokeOnCancellation { runCatching { lm.removeUpdates(listener) } }
+                    }
+                }
             }
+        } catch (_: SecurityException) { null } catch (_: IllegalArgumentException) { null }
+        if (fix != null && recent(fix)) {
+            if (fix.hasAccuracy() && fix.accuracy <= 50f) return@withContext fix
+            candidates.add(fix)
         }
     }
-    fresh ?: providers.mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }.maxByOrNull { it.time }
+    candidates.filter(::recent).minByOrNull { if (it.hasAccuracy()) it.accuracy else Float.MAX_VALUE }
 }
 
 /** Asks for location permission, finds the position and sends a native Zalo location card. */
@@ -192,7 +216,7 @@ fun CardPickerSheet(vm: AppVM, acc: String, conv: String, onDismiss: () -> Unit)
 fun ReminderSheet(vm: AppVM, acc: String, conv: String, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     var title by remember { mutableStateOf("") }
-    val cal = remember { java.util.Calendar.getInstance().apply { add(java.util.Calendar.HOUR_OF_DAY, 1); set(java.util.Calendar.MINUTE, 0) } }
+    val cal = remember { java.util.Calendar.getInstance().apply { add(java.util.Calendar.HOUR_OF_DAY, 1); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0) } }
     var at by remember { mutableLongStateOf(cal.timeInMillis) }
     var repeat by remember { mutableIntStateOf(0) }
     var pickDate by remember { mutableStateOf(false) }
@@ -201,7 +225,7 @@ fun ReminderSheet(vm: AppVM, acc: String, conv: String, onDismiss: () -> Unit) {
     val df = remember { java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.US) }
     val tf = remember { java.text.SimpleDateFormat("HH:mm", java.util.Locale.US) }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(Modifier.padding(horizontal = 16.dp)) {
+        Column(Modifier.imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
             Text("Tạo nhắc hẹn", fontWeight = FontWeight.Bold, fontSize = 18.sp)
             Text("Mọi người trong cuộc trò chuyện sẽ nhận được nhắc hẹn này.", style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 8.dp))
@@ -210,9 +234,9 @@ fun ReminderSheet(vm: AppVM, acc: String, conv: String, onDismiss: () -> Unit) {
                 OutlinedButton(onClick = { pickDate = true }, Modifier.weight(1f)) { Icon(Icons.Outlined.Event, null); Text(" " + df.format(java.util.Date(at))) }
                 OutlinedButton(onClick = { pickTime = true }, Modifier.weight(1f)) { Icon(Icons.Outlined.Schedule, null); Text(" " + tf.format(java.util.Date(at))) }
             }
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("Không lặp", "Hằng ngày", "Hằng tuần", "Hằng tháng").forEachIndexed { i, l ->
-                    FilterChip(repeat == i, { repeat = i }, { Text(l, fontSize = 12.sp, maxLines = 1) }, Modifier.weight(1f))
+                    FilterChip(repeat == i, { repeat = i }, { Text(l, fontSize = 12.sp, maxLines = 1) })
                 }
             }
             Button(
@@ -231,7 +255,7 @@ fun ReminderSheet(vm: AppVM, acc: String, conv: String, onDismiss: () -> Unit) {
         Spacer(Modifier.height(16.dp))
     }
     if (pickDate) {
-        val st = rememberDatePickerState(initialSelectedDateMillis = at)
+        val st = rememberDatePickerState(initialSelectedDateMillis = java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toEpochDay() * 86_400_000L)
         DatePickerDialog(onDismissRequest = { pickDate = false }, confirmButton = {
             TextButton({
                 st.selectedDateMillis?.let { d ->

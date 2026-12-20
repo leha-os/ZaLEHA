@@ -1,0 +1,8 @@
+set(CMAKE_SYSTEM_NAME Linux)
+set(CMAKE_SYSTEM_PROCESSOR aarch64)
+set(CMAKE_C_COMPILER "$ENV{CC_aarch64_linux_android}")
+set(CMAKE_CXX_COMPILER "$ENV{CXX_aarch64_linux_android}")
+set(CMAKE_AR "$ENV{AR_aarch64_linux_android}")
+set(CMAKE_RANLIB "$ENV{RANLIB_aarch64_linux_android}")
+set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
