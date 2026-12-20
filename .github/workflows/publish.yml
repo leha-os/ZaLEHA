@@ -1,0 +1,18 @@
+name: Publish tested APK
+on:
+  push:
+    branches: ['dist/2.23.6-test']
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: sha256sum -c SHA256-2.23.6.txt
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v2.23.6-test --target 1768fec1da9bec3b58183c3fa834da2fc311025f --prerelease --title "ZaLEHA 2.23.6 · Android ARM64 (thử nghiệm)" --notes-file notes.md ZaLEHA-2.23.6-arm64-test.apk ZaLEHA-2.23.6-source.zip SHA256-2.23.6.txt
