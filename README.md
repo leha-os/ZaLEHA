@@ -34,7 +34,7 @@ Mở **Công cụ → Thoại và video** hoặc **Nhật ký** trên Android 9 
 
 ## Cập nhật
 
-Kho hiện ở chế độ riêng tư. Vui lòng đăng nhập GitHub để tải bản phát hành thủ công. Kiểm tra tự động chỉ hoạt động khi thiết bị đọc được update.json và APK qua HTTPS.
+Tải bản phát hành từ trang Releases của kho này. Kiểm tra tự động chỉ hoạt động khi có bản ký chính thức.
 
 
 Bản chính thức tự kiểm tra mỗi ngày khi mở app. Tắt hoặc kiểm tra thủ công trong **Cài đặt → Cập nhật ứng dụng**. Sau khi chọn tải, ứng dụng đối chiếu SHA-256, mã gói, phiên bản và chứng thư ký rồi chuyển sang trình cài đặt Android. Bản thử có hậu tố `.debug`, dùng dữ liệu riêng và không nhận cập nhật chính thức.
